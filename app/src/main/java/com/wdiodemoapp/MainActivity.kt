@@ -21,12 +21,15 @@ import com.wdiodemoapp.ui.home.HomeFragment
 import com.wdiodemoapp.ui.login.LoginFragment
 import com.wdiodemoapp.ui.swipe.SwipeFragment
 import com.wdiodemoapp.ui.webview.WebViewFragment
+import com.wdiodemoapp.uiidentifiers.DeepLinkRoutes
+import com.wdiodemoapp.uiidentifiers.TabIds
 
 class MainActivity : AppCompatActivity() {
 
     private data class TabItem(
         val id: Int,
         val tag: String,
+        val accessibilityId: String,
         val container: View,
         val icon: ImageView,
         val label: TextView,
@@ -57,14 +60,14 @@ class MainActivity : AppCompatActivity() {
 
         val customWebViewUrl = intent?.getStringExtra(EXTRA_WEBVIEW_URL)
         tabs = listOf(
-            TabItem(R.id.nav_home, TAG_HOME, binding.navHome, binding.navHomeIcon, binding.navHomeLabel) { HomeFragment() },
-            TabItem(R.id.nav_webview, TAG_WEBVIEW, binding.navWebview, binding.navWebviewIcon, binding.navWebviewLabel) {
+            TabItem(R.id.nav_home, TAG_HOME, TabIds.HOME, binding.navHome, binding.navHomeIcon, binding.navHomeLabel) { HomeFragment() },
+            TabItem(R.id.nav_webview, TAG_WEBVIEW, TabIds.WEBVIEW, binding.navWebview, binding.navWebviewIcon, binding.navWebviewLabel) {
                 WebViewFragment.newInstance(customWebViewUrl)
             },
-            TabItem(R.id.nav_login, TAG_LOGIN, binding.navLogin, binding.navLoginIcon, binding.navLoginLabel) { LoginFragment() },
-            TabItem(R.id.nav_forms, TAG_FORMS, binding.navForms, binding.navFormsIcon, binding.navFormsLabel) { FormsFragment() },
-            TabItem(R.id.nav_swipe, TAG_SWIPE, binding.navSwipe, binding.navSwipeIcon, binding.navSwipeLabel) { SwipeFragment() },
-            TabItem(R.id.nav_drag, TAG_DRAG, binding.navDrag, binding.navDragIcon, binding.navDragLabel) { DragFragment() },
+            TabItem(R.id.nav_login, TAG_LOGIN, TabIds.LOGIN, binding.navLogin, binding.navLoginIcon, binding.navLoginLabel) { LoginFragment() },
+            TabItem(R.id.nav_forms, TAG_FORMS, TabIds.FORMS, binding.navForms, binding.navFormsIcon, binding.navFormsLabel) { FormsFragment() },
+            TabItem(R.id.nav_swipe, TAG_SWIPE, TabIds.SWIPE, binding.navSwipe, binding.navSwipeIcon, binding.navSwipeLabel) { SwipeFragment() },
+            TabItem(R.id.nav_drag, TAG_DRAG, TabIds.DRAG, binding.navDrag, binding.navDragIcon, binding.navDragLabel) { DragFragment() },
         )
 
         if (savedInstanceState != null) {
@@ -74,6 +77,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         tabs.forEach { tab ->
+            tab.container.contentDescription = tab.accessibilityId
             tab.container.setOnClickListener {
                 showTab(tab.id)
             }
@@ -139,16 +143,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun resolveDeepLinkTab(intent: Intent?): Int? {
         val data: Uri = intent?.data ?: return null
-        if (data.scheme != "wdio") return null
+        if (data.scheme != DeepLinkRoutes.SCHEME) return null
 
         val route = (data.host ?: data.path?.trimStart('/') ?: "").lowercase()
         return when (route) {
-            "", "home" -> R.id.nav_home
-            "webview" -> R.id.nav_webview
-            "login" -> R.id.nav_login
-            "forms" -> R.id.nav_forms
-            "swipe" -> R.id.nav_swipe
-            "drag" -> R.id.nav_drag
+            "", DeepLinkRoutes.HOME -> R.id.nav_home
+            DeepLinkRoutes.WEBVIEW -> R.id.nav_webview
+            DeepLinkRoutes.LOGIN -> R.id.nav_login
+            DeepLinkRoutes.FORMS -> R.id.nav_forms
+            DeepLinkRoutes.SWIPE -> R.id.nav_swipe
+            DeepLinkRoutes.DRAG -> R.id.nav_drag
             else -> R.id.nav_home
         }
     }

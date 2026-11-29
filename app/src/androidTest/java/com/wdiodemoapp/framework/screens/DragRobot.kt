@@ -3,7 +3,7 @@ package com.wdiodemoapp.framework.screens
 import com.wdiodemoapp.framework.core.EspressoActions.assertDisplayed
 import com.wdiodemoapp.framework.core.EspressoActions.tapDesc
 import com.wdiodemoapp.framework.core.GestureActions.dragAndDrop
-import com.wdiodemoapp.testshared.AccessibilityIds
+import com.wdiodemoapp.uiidentifiers.AccessibilityIds
 
 /**
  * Robot for the 3x3 Drag-and-Drop puzzle screen.

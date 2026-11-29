@@ -9,7 +9,8 @@ import com.wdiodemoapp.framework.core.EspressoActions.assertDisplayed
 import com.wdiodemoapp.framework.core.EspressoActions.onDesc
 import com.wdiodemoapp.framework.core.EspressoActions.replaceTextAndCloseKeyboard
 import com.wdiodemoapp.framework.core.EspressoActions.tapDesc
-import com.wdiodemoapp.testshared.AccessibilityIds
+import com.wdiodemoapp.uiidentifiers.AccessibilityIds
+import com.wdiodemoapp.uiresources.R as UiR
 import org.hamcrest.Matchers.not
 
 /**
@@ -42,7 +43,7 @@ object LoginRobot {
     }
 
     fun dismissKeyboardViaHeader() = apply {
-        onView(withText(AccessibilityIds.Login.HEADER_TEXT)).perform(click())
+        onView(withText(UiR.string.login_header)).perform(click())
     }
 
     fun login(email: String, password: String) = apply {

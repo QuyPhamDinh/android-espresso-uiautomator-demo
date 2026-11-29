@@ -31,5 +31,7 @@ buildCache {
 
 rootProject.name = "WdioNativeDemoApp"
 include(":app")
+include(":ui-identifiers")
+include(":ui-resources")
 include(":test-shared")
 include(":lifecycle-androidTest")

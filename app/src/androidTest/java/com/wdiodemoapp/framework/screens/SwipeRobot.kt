@@ -15,8 +15,8 @@ import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.viewpager2.widget.ViewPager2
 import com.wdiodemoapp.framework.core.EspressoActions.assertDisplayed
 import com.wdiodemoapp.framework.core.EspressoActions.onDesc
-import com.wdiodemoapp.testshared.AccessibilityIds
 import com.wdiodemoapp.testshared.TestConfig
+import com.wdiodemoapp.uiidentifiers.AccessibilityIds
 import org.hamcrest.Matcher
 
 /**

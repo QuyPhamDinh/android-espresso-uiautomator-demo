@@ -7,7 +7,7 @@ import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import com.wdiodemoapp.framework.core.CustomMatchers.clickableControlsHaveAccessibleNames
 import com.wdiodemoapp.framework.core.EspressoActions.assertDisplayed
-import com.wdiodemoapp.testshared.AccessibilityIds
+import com.wdiodemoapp.uiidentifiers.AccessibilityIds
 import org.hamcrest.Matchers.containsString
 
 /**

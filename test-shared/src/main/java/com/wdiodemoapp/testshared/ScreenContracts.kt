@@ -23,8 +23,8 @@ interface FormsScreen {
     fun assertVisible(): FormsScreen
     fun enterText(text: String): FormsScreen
     fun assertInputText(expected: String): FormsScreen
-    fun assertInputEmpty(): FormsScreen
+    fun assertInputEmpty(previousDraft: String? = null): FormsScreen
     fun setSwitch(on: Boolean): FormsScreen
     fun assertSwitchChecked(expected: Boolean): FormsScreen
-    fun assertStateCleared(): FormsScreen
+    fun assertStateCleared(previousDraft: String? = null): FormsScreen
 }

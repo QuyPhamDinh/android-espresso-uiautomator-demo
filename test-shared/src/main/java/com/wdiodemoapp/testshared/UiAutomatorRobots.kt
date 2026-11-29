@@ -1,11 +1,17 @@
 package com.wdiodemoapp.testshared
 
+import android.content.Context
+import android.content.res.Resources
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import com.wdiodemoapp.uiidentifiers.AccessibilityIds
+import com.wdiodemoapp.uiresources.R as UiR
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 
 /**
@@ -49,6 +55,7 @@ open class UiAutomatorFormsRobot(
     private val device: UiDevice,
     private val navigation: NavigationScreen = UiAutomatorNavigationRobot(device),
     private val packageName: String = TestConfig.packageName,
+    private val context: Context = InstrumentationRegistry.getInstrumentation().context,
 ) : FormsScreen {
 
     override fun open(): UiAutomatorFormsRobot = apply {
@@ -70,12 +77,20 @@ open class UiAutomatorFormsRobot(
         assertEquals("Unexpected Forms input text", expected, actual)
     }
 
-    override fun assertInputEmpty(): UiAutomatorFormsRobot = apply {
+    override fun assertInputEmpty(previousDraft: String?): UiAutomatorFormsRobot = apply {
         val inputText = waitFor(device, packageName, AccessibilityIds.Forms.TEXT_INPUT).text.orEmpty()
-        // UIAutomator exposes an empty EditText's hint string as its text property.
+        if (previousDraft != null) {
+            assertNotEquals("Expected temporary draft '$previousDraft' to be cleared", previousDraft, inputText)
+        }
+        val localizedHint = try {
+            context.getString(UiR.string.forms_input_hint)
+        } catch (_: Resources.NotFoundException) {
+            InstrumentationRegistry.getInstrumentation().targetContext.getString(UiR.string.forms_input_hint)
+        }
+        // UIAutomator exposes an empty EditText's localized hint string as its text property.
         assertTrue(
-            "Expected cleared/hint text in Forms input, found '$inputText'",
-            inputText.isEmpty() || inputText == UiText.Forms.INPUT_HINT,
+            "Expected cleared/hint text ('$localizedHint') in Forms input, found '$inputText'",
+            inputText.isEmpty() || inputText == localizedHint,
         )
     }
 
@@ -97,8 +112,8 @@ open class UiAutomatorFormsRobot(
         )
     }
 
-    override fun assertStateCleared(): UiAutomatorFormsRobot = apply {
-        assertInputEmpty()
+    override fun assertStateCleared(previousDraft: String?): UiAutomatorFormsRobot = apply {
+        assertInputEmpty(previousDraft)
         assertSwitchChecked(false)
     }
 }

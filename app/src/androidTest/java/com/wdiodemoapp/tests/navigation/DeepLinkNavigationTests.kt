@@ -15,6 +15,7 @@ import com.wdiodemoapp.framework.screens.WebViewRobot
 import com.wdiodemoapp.testshared.FailureArtifactsRule
 import com.wdiodemoapp.testshared.SmokeTest
 import com.wdiodemoapp.testshared.TestConfig
+import com.wdiodemoapp.uiidentifiers.DeepLinkRoutes
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,11 +29,11 @@ class DeepLinkNavigationTests {
 
     @Test
     fun deepLinksOpenAllTargetScreens() {
-        launchRoute("webview") { WebViewRobot.assertWebViewDisplayed() }
-        launchRoute("login") { LoginRobot.assertVisible() }
-        launchRoute("forms") { FormsRobot.assertVisible() }
-        launchRoute("swipe") { SwipeRobot.assertVisible() }
-        launchRoute("drag") { DragRobot.assertVisible() }
+        launchRoute(DeepLinkRoutes.WEBVIEW) { WebViewRobot.assertWebViewDisplayed() }
+        launchRoute(DeepLinkRoutes.LOGIN) { LoginRobot.assertVisible() }
+        launchRoute(DeepLinkRoutes.FORMS) { FormsRobot.assertVisible() }
+        launchRoute(DeepLinkRoutes.SWIPE) { SwipeRobot.assertVisible() }
+        launchRoute(DeepLinkRoutes.DRAG) { DragRobot.assertVisible() }
         launchRoute("") { HomeRobot.assertVisible() }
     }
 

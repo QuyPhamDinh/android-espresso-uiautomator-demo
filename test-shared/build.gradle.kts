@@ -18,6 +18,8 @@ android {
 }
 
 dependencies {
+    api(project(":ui-identifiers"))
+    api(project(":ui-resources"))
     api("junit:junit:4.13.2")
     api("androidx.test.ext:junit:1.3.0")
     api("androidx.test:runner:1.7.0")

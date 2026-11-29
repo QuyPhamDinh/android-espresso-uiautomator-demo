@@ -16,6 +16,8 @@ import com.wdiodemoapp.R
 import com.wdiodemoapp.databinding.FragmentSwipeBinding
 import com.wdiodemoapp.databinding.ItemCarouselCardBinding
 import com.wdiodemoapp.ui.applyTopThirdOffset
+import com.wdiodemoapp.uiidentifiers.ScreenIds
+import com.wdiodemoapp.uiidentifiers.SwipeIds
 
 class SwipeFragment : Fragment() {
 
@@ -25,37 +27,37 @@ class SwipeFragment : Fragment() {
     private val cards = listOf(
         CarouselCard(
             id = R.id.__CAROUSEL_ITEM_0__,
-            accessibilityId = "__CAROUSEL_ITEM_0__",
+            accessibilityId = SwipeIds.CARDS[0],
             title = "FULLY OPEN SOURCE",
             description = "WebdriverIO is fully open source and can be found on GitHub.",
         ),
         CarouselCard(
             id = R.id.__CAROUSEL_ITEM_1__,
-            accessibilityId = "__CAROUSEL_ITEM_1__",
+            accessibilityId = SwipeIds.CARDS[1],
             title = "GREAT COMMUNITY",
             description = "WebdriverIO has a great community that supports all members.",
         ),
         CarouselCard(
             id = R.id.__CAROUSEL_ITEM_2__,
-            accessibilityId = "__CAROUSEL_ITEM_2__",
+            accessibilityId = SwipeIds.CARDS[2],
             title = "JS.FOUNDATION",
             description = "The JS Foundation empowers projects with neutral governance.",
         ),
         CarouselCard(
             id = R.id.__CAROUSEL_ITEM_3__,
-            accessibilityId = "__CAROUSEL_ITEM_3__",
+            accessibilityId = SwipeIds.CARDS[3],
             title = "SUPPORT VIDEOS",
             description = "The community has great YouTube videos for getting started.",
         ),
         CarouselCard(
             id = R.id.__CAROUSEL_ITEM_4__,
-            accessibilityId = "__CAROUSEL_ITEM_4__",
+            accessibilityId = SwipeIds.CARDS[4],
             title = "EXTENDABLE",
             description = "Adding helper functions or complex setups is fast and clean.",
         ),
         CarouselCard(
             id = R.id.__CAROUSEL_ITEM_5__,
-            accessibilityId = "__CAROUSEL_ITEM_5__",
+            accessibilityId = SwipeIds.CARDS[5],
             title = "COMPATIBLE",
             description = "WebdriverIO works seamlessly across web and mobile automation.",
         ),
@@ -75,7 +77,10 @@ class SwipeFragment : Fragment() {
 
         applyTopThirdOffset(binding.swipeScreen, binding.swipeContent)
 
-        setResourceIdName(binding.Carousel, "Carousel")
+        binding.swipeScreen.contentDescription = ScreenIds.SWIPE
+        binding.Carousel.contentDescription = SwipeIds.CAROUSEL
+        binding.wdioLogo.contentDescription = SwipeIds.LOGO
+        setResourceIdName(binding.Carousel, SwipeIds.CAROUSEL)
         binding.Carousel.apply {
             adapter = CarouselAdapter(cards)
             orientation = ViewPager2.ORIENTATION_HORIZONTAL

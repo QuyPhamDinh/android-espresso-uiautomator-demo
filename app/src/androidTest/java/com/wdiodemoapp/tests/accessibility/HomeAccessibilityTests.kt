@@ -1,13 +1,14 @@
 package com.wdiodemoapp.tests.accessibility
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.wdiodemoapp.framework.rules.AppHybridTestRule
 import com.wdiodemoapp.framework.screens.FormsRobot
 import com.wdiodemoapp.framework.screens.HomeRobot
 import com.wdiodemoapp.framework.screens.NavigationRobot
-import com.wdiodemoapp.testshared.AccessibilityIds
 import com.wdiodemoapp.testshared.AccessibilityTest
-import com.wdiodemoapp.testshared.UiText
+import com.wdiodemoapp.uiidentifiers.AccessibilityIds
+import com.wdiodemoapp.uiresources.R as UiR
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,9 +20,15 @@ class HomeAccessibilityTests {
     @get:Rule
     val app = AppHybridTestRule()
 
+    private fun str(resId: Int): String =
+        InstrumentationRegistry.getInstrumentation().targetContext.getString(resId)
+
     @Test
     fun homeExposesReadableContent() {
-        HomeRobot.assertReadableText(UiText.Home.TITLE_KEYWORD, UiText.Home.SUBTITLE_PREFIX)
+        HomeRobot.assertReadableText(
+            str(UiR.string.home_title),
+            str(UiR.string.home_subtitle),
+        )
     }
 
     @Test
