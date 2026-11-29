@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="forms_title">Form components</string>
+    <string name="forms_input_label">Input field:</string>
+    <string name="forms_input_hint">Type something</string>
+    <string name="forms_input_result_label">You have typed:</string>
+    <string name="forms_switch_label">Switch:</string>
+    <string name="forms_switch_on">Click to turn the switch OFF</string>
+    <string name="forms_switch_off">Click to turn the switch ON</string>
+    <string name="forms_dropdown_label">Dropdown:</string>
+    <string name="forms_dropdown_hint">Select an item…</string>
+    <string name="forms_buttons_label">Buttons</string>
+    <string name="forms_button_active">Active</string>
+    <string name="forms_button_inactive">Inactive</string>
+    <string name="forms_alert_title">This button is</string>
+    <string name="forms_alert_message">This button is active</string>
+    <string name="forms_alert_ask_later">Ask me later</string>
+    <string name="forms_alert_cancel">Cancel</string>
+</resources>

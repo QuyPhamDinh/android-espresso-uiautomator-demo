@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">wdiodemoapp</string>
+    <string name="brand_badge_name">Quy Pham</string>
+    <string name="alert_ok">OK</string>
+</resources>

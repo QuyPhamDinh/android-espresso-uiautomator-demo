@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="swipe_title">Swipe horizontal</string>
+    <string name="swipe_subtitle">Or swipe vertical to find what I am hiding.</string>
+    <string name="swipe_found_me">You found me!!!</string>
+</resources>
