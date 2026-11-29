@@ -1,4 +1,4 @@
-.PHONY: test app smoke regression accessibility webview lifecycle
+.PHONY: test app smoke regression accessibility webview lifecycle forms login navigation swipe drag
 
 GRADLE ?= ./gradlew
 GRADLE_FLAGS ?= -PuseTestOrchestrator=true
@@ -60,3 +60,18 @@ lifecycle:
 	fi; \
 	if [ $$app_status -ne 0 ]; then exit $$app_status; fi; \
 	exit $$lifecycle_status
+
+forms:
+	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).FormsTest
+
+login:
+	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).LoginTest
+
+navigation:
+	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).NavigationTest
+
+swipe:
+	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).SwipeTest
+
+drag:
+	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).DragTest

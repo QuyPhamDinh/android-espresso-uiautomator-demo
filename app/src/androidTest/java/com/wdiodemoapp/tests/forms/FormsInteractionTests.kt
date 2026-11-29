@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.wdiodemoapp.framework.rules.AppHybridTestRule
 import com.wdiodemoapp.framework.screens.AlertRobot
 import com.wdiodemoapp.framework.screens.FormsRobot
+import com.wdiodemoapp.testshared.FormsTest
 import com.wdiodemoapp.testshared.RegressionTest
 import com.wdiodemoapp.testshared.SmokeTest
 import com.wdiodemoapp.uiidentifiers.AccessibilityIds
@@ -13,6 +14,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+@FormsTest
 @RunWith(AndroidJUnit4::class)
 class FormsInteractionTests {
 

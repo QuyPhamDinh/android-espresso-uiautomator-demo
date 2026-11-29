@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.wdiodemoapp.framework.rules.AppHybridTestRule
 import com.wdiodemoapp.framework.screens.AlertRobot
 import com.wdiodemoapp.framework.screens.LoginRobot
+import com.wdiodemoapp.testshared.LoginTest
 import com.wdiodemoapp.testshared.SmokeTest
 import com.wdiodemoapp.testshared.TestConfig
 import com.wdiodemoapp.uiresources.R as UiR
@@ -12,6 +13,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+@LoginTest
 @SmokeTest
 @RunWith(AndroidJUnit4::class)
 class LoginAndSignupTests {
