@@ -5,7 +5,9 @@ import android.content.Intent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
+import com.wdiodemoapp.IdlingHooks
 import com.wdiodemoapp.MainActivity
+import com.wdiodemoapp.framework.core.IdlingResourceRule
 import com.wdiodemoapp.testshared.FailureArtifactsRule
 import com.wdiodemoapp.testshared.SystemActions
 import org.junit.rules.ExternalResource
@@ -47,7 +49,14 @@ class AppHybridTestRule<A : Activity>(
     }
 
     private val chain: RuleChain = RuleChain
-        .outerRule(scenarioResource)
+        .outerRule(
+            IdlingResourceRule(
+                IdlingHooks.navigationResource,
+                IdlingHooks.carouselResource,
+                IdlingHooks.webViewResource,
+            ),
+        )
+        .around(scenarioResource)
         .around(FailureArtifactsRule())
 
     override fun apply(base: Statement, description: Description): Statement =

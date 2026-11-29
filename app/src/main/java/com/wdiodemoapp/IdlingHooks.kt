@@ -4,32 +4,35 @@ import androidx.test.espresso.idling.CountingIdlingResource
 
 /**
  * Lightweight Espresso IdlingResource hooks so tests synchronize deterministically
- * with WebView page loads and ViewPager2 carousel settle animations without sleeps.
+ * with tab fragment transitions, WebView page loads, and ViewPager2 carousel settle animations.
  */
 object IdlingHooks {
-    val webViewResource = CountingIdlingResource("WebViewPageLoad")
-    val carouselResource = CountingIdlingResource("CarouselScroll")
+    private class ToggleHook(name: String) {
+        val resource = CountingIdlingResource(name)
+        private var busy = false
 
-    private var webViewBusy = false
-    private var carouselBusy = false
-
-    fun onWebViewLoading(loading: Boolean) {
-        if (loading && !webViewBusy) {
-            webViewBusy = true
-            webViewResource.increment()
-        } else if (!loading && webViewBusy) {
-            webViewBusy = false
-            webViewResource.decrement()
+        fun setBusy(active: Boolean) {
+            if (active && !busy) {
+                busy = true
+                resource.increment()
+            } else if (!active && busy) {
+                busy = false
+                resource.decrement()
+            }
         }
     }
 
-    fun onCarouselScrolling(scrolling: Boolean) {
-        if (scrolling && !carouselBusy) {
-            carouselBusy = true
-            carouselResource.increment()
-        } else if (!scrolling && carouselBusy) {
-            carouselBusy = false
-            carouselResource.decrement()
-        }
-    }
+    private val navigationHook = ToggleHook("TabNavigation")
+    private val webViewHook = ToggleHook("WebViewPageLoad")
+    private val carouselHook = ToggleHook("CarouselScroll")
+
+    val navigationResource: CountingIdlingResource get() = navigationHook.resource
+    val webViewResource: CountingIdlingResource get() = webViewHook.resource
+    val carouselResource: CountingIdlingResource get() = carouselHook.resource
+
+    fun onTabTransition(transitioning: Boolean) = navigationHook.setBusy(transitioning)
+
+    fun onWebViewLoading(loading: Boolean) = webViewHook.setBusy(loading)
+
+    fun onCarouselScrolling(scrolling: Boolean) = carouselHook.setBusy(scrolling)
 }
