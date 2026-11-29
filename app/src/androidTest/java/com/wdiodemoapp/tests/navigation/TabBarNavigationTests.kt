@@ -9,11 +9,13 @@ import com.wdiodemoapp.framework.screens.LoginRobot
 import com.wdiodemoapp.framework.screens.NavigationRobot
 import com.wdiodemoapp.framework.screens.SwipeRobot
 import com.wdiodemoapp.framework.screens.WebViewRobot
+import com.wdiodemoapp.testshared.NavigationTest
 import com.wdiodemoapp.testshared.SmokeTest
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+@NavigationTest
 @SmokeTest
 @RunWith(AndroidJUnit4::class)
 class TabBarNavigationTests {

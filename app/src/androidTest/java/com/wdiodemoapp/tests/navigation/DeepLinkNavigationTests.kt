@@ -13,6 +13,7 @@ import com.wdiodemoapp.framework.screens.LoginRobot
 import com.wdiodemoapp.framework.screens.SwipeRobot
 import com.wdiodemoapp.framework.screens.WebViewRobot
 import com.wdiodemoapp.testshared.FailureArtifactsRule
+import com.wdiodemoapp.testshared.NavigationTest
 import com.wdiodemoapp.testshared.SmokeTest
 import com.wdiodemoapp.testshared.TestConfig
 import com.wdiodemoapp.uiidentifiers.DeepLinkRoutes
@@ -20,6 +21,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+@NavigationTest
 @SmokeTest
 @RunWith(AndroidJUnit4::class)
 class DeepLinkNavigationTests {

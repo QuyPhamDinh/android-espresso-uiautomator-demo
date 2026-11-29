@@ -6,12 +6,14 @@ import com.wdiodemoapp.framework.core.IdlingResourceRule
 import com.wdiodemoapp.framework.rules.AppHybridTestRule
 import com.wdiodemoapp.framework.screens.SwipeRobot
 import com.wdiodemoapp.testshared.RegressionTest
+import com.wdiodemoapp.testshared.SwipeTest
 import com.wdiodemoapp.uiidentifiers.AccessibilityIds
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
+@SwipeTest
 @RegressionTest
 @RunWith(AndroidJUnit4::class)
 class SwipeCarouselTests {

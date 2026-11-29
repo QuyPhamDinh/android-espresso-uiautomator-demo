@@ -3,6 +3,7 @@ package com.wdiodemoapp.tests.lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wdiodemoapp.framework.rules.AppHybridTestRule
 import com.wdiodemoapp.framework.screens.FormsRobot
+import com.wdiodemoapp.testshared.FormsTest
 import com.wdiodemoapp.testshared.LifecycleTest
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -13,6 +14,7 @@ import org.junit.runner.RunWith
  * Hybrid Espresso + UIAutomator lifecycle tests:
  * Espresso drives/verifies in-app Forms state, while UIAutomator performs OS Home/Recents actions.
  */
+@FormsTest
 @LifecycleTest
 @RunWith(AndroidJUnit4::class)
 class WarmResumeTests {

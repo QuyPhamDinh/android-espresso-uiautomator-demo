@@ -18,6 +18,11 @@ on:
           - accessibility
           - webview
           - lifecycle
+          - forms
+          - login
+          - navigation
+          - swipe
+          - drag
       api-levels:
         description: API level matrix to run
         type: choice
