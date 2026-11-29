@@ -99,6 +99,11 @@ class MainActivity : AppCompatActivity() {
         outState.putInt(KEY_ACTIVE_TAB, activeTabId)
     }
 
+    override fun onDestroy() {
+        IdlingHooks.onTabTransition(false)
+        super.onDestroy()
+    }
+
     private fun initFragments() {
         val tx = supportFragmentManager.beginTransaction()
         tabs.forEach { tab ->
@@ -128,6 +133,8 @@ class MainActivity : AppCompatActivity() {
             }
             styleTab(tab, selected)
         }
+        IdlingHooks.onTabTransition(true)
+        tx.runOnCommit { IdlingHooks.onTabTransition(false) }
         tx.commitAllowingStateLoss()
     }
 

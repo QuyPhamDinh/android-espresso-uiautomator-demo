@@ -3,9 +3,7 @@ package com.wdiodemoapp.tests.webview
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.wdiodemoapp.IdlingHooks
 import com.wdiodemoapp.MainActivity
-import com.wdiodemoapp.framework.core.IdlingResourceRule
 import com.wdiodemoapp.framework.core.LocalWebServerRule
 import com.wdiodemoapp.framework.rules.AppHybridTestRule
 import com.wdiodemoapp.framework.screens.SwipeRobot
@@ -27,7 +25,6 @@ class WebViewTests {
     @get:Rule
     val rules: RuleChain = RuleChain
         .outerRule(webServer)
-        .around(IdlingResourceRule(IdlingHooks.webViewResource))
         .around(
             AppHybridTestRule(
                 intentProvider = {

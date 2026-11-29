@@ -1,15 +1,12 @@
 package com.wdiodemoapp.tests.swipe
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.wdiodemoapp.IdlingHooks
-import com.wdiodemoapp.framework.core.IdlingResourceRule
 import com.wdiodemoapp.framework.rules.AppHybridTestRule
 import com.wdiodemoapp.framework.screens.SwipeRobot
 import com.wdiodemoapp.testshared.RegressionTest
 import com.wdiodemoapp.uiidentifiers.AccessibilityIds
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
 @RegressionTest
@@ -17,9 +14,7 @@ import org.junit.runner.RunWith
 class SwipeCarouselTests {
 
     @get:Rule
-    val rules: RuleChain = RuleChain
-        .outerRule(IdlingResourceRule(IdlingHooks.carouselResource))
-        .around(AppHybridTestRule())
+    val app = AppHybridTestRule()
 
     @Test
     fun carouselSwipesForwardAndBackwardAcrossAllCards() {
