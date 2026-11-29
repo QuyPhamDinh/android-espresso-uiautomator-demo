@@ -8,20 +8,18 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
-import com.wdiodemoapp.R
 import com.wdiodemoapp.databinding.FragmentFormsBinding
 import com.wdiodemoapp.ui.applyTopThirdOffset
+import com.wdiodemoapp.uiidentifiers.FormsIds
+import com.wdiodemoapp.uiidentifiers.ScreenIds
+import com.wdiodemoapp.uiresources.R as UiR
 
 class FormsFragment : Fragment() {
 
     private var _binding: FragmentFormsBinding? = null
     private val binding get() = _binding!!
 
-    private val dropdownItems = arrayOf(
-        "This app is awesome",
-        "webdriver.io is awesome",
-        "Appium is awesome",
-    )
+    private val dropdownItems = FormsIds.DROPDOWN_OPTIONS.toTypedArray()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -36,6 +34,16 @@ class FormsFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         applyTopThirdOffset(binding.formsScreen, binding.formsContent)
+
+        binding.formsScreen.contentDescription = ScreenIds.FORMS
+        binding.textInput.contentDescription = FormsIds.TEXT_INPUT
+        binding.inputTextResult.contentDescription = FormsIds.INPUT_RESULT
+        binding.formSwitch.contentDescription = FormsIds.SWITCH
+        binding.switchText.contentDescription = FormsIds.SWITCH_TEXT
+        binding.dropdownContainer.contentDescription = FormsIds.DROPDOWN
+        binding.dropdownChevron.contentDescription = FormsIds.DROPDOWN_CHEVRON
+        binding.buttonActive.contentDescription = FormsIds.ACTIVE_BUTTON
+        binding.buttonInactive.contentDescription = FormsIds.INACTIVE_BUTTON
 
         // Ensure process death / activity recreation resets temporary form draft state.
         if (savedInstanceState != null) {
@@ -64,11 +72,11 @@ class FormsFragment : Fragment() {
 
         binding.buttonActive.setOnClickListener {
             val dialog = AlertDialog.Builder(requireContext())
-                .setTitle(R.string.forms_alert_title)
-                .setMessage(R.string.forms_alert_message)
-                .setNeutralButton(R.string.forms_alert_ask_later, null)
-                .setNegativeButton(R.string.forms_alert_cancel, null)
-                .setPositiveButton(R.string.alert_ok, null)
+                .setTitle(UiR.string.forms_alert_title)
+                .setMessage(UiR.string.forms_alert_message)
+                .setNeutralButton(UiR.string.forms_alert_ask_later, null)
+                .setNegativeButton(UiR.string.forms_alert_cancel, null)
+                .setPositiveButton(UiR.string.alert_ok, null)
                 .create()
             dialog.setOnShowListener {
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isAllCaps = true
@@ -81,7 +89,7 @@ class FormsFragment : Fragment() {
 
     private fun updateSwitchLabel(isOn: Boolean) {
         binding.switchText.text = getString(
-            if (isOn) R.string.forms_switch_on else R.string.forms_switch_off,
+            if (isOn) UiR.string.forms_switch_on else UiR.string.forms_switch_off,
         )
     }
 

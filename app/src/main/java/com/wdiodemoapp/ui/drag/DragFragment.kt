@@ -13,6 +13,8 @@ import androidx.fragment.app.Fragment
 import com.wdiodemoapp.R
 import com.wdiodemoapp.databinding.FragmentDragBinding
 import com.wdiodemoapp.ui.applyTopThirdOffset
+import com.wdiodemoapp.uiidentifiers.DragIds
+import com.wdiodemoapp.uiidentifiers.ScreenIds
 
 class DragFragment : Fragment() {
 
@@ -46,16 +48,47 @@ class DragFragment : Fragment() {
             reservedContentHeightDp = 580,
         )
 
+        binding.dragDropScreen.contentDescription = ScreenIds.DRAG
+        binding.renewButton.contentDescription = DragIds.RENEW
+        binding.buttonRetry.contentDescription = DragIds.RETRY
+
         pairs = listOf(
-            PuzzlePair("L1", binding.dragL1, binding.dropL1),
-            PuzzlePair("C1", binding.dragC1, binding.dropC1),
-            PuzzlePair("R1", binding.dragR1, binding.dropR1),
-            PuzzlePair("L2", binding.dragL2, binding.dropL2),
-            PuzzlePair("C2", binding.dragC2, binding.dropC2),
-            PuzzlePair("R2", binding.dragR2, binding.dropR2),
-            PuzzlePair("L3", binding.dragL3, binding.dropL3),
-            PuzzlePair("C3", binding.dragC3, binding.dropC3),
-            PuzzlePair("R3", binding.dragR3, binding.dropR3),
+            PuzzlePair("L1", binding.dragL1, binding.dropL1).also {
+                it.dragView.contentDescription = DragIds.DRAG_L1
+                it.dropView.contentDescription = DragIds.DROP_L1
+            },
+            PuzzlePair("C1", binding.dragC1, binding.dropC1).also {
+                it.dragView.contentDescription = DragIds.DRAG_C1
+                it.dropView.contentDescription = DragIds.DROP_C1
+            },
+            PuzzlePair("R1", binding.dragR1, binding.dropR1).also {
+                it.dragView.contentDescription = DragIds.DRAG_R1
+                it.dropView.contentDescription = DragIds.DROP_R1
+            },
+            PuzzlePair("L2", binding.dragL2, binding.dropL2).also {
+                it.dragView.contentDescription = DragIds.DRAG_L2
+                it.dropView.contentDescription = DragIds.DROP_L2
+            },
+            PuzzlePair("C2", binding.dragC2, binding.dropC2).also {
+                it.dragView.contentDescription = DragIds.DRAG_C2
+                it.dropView.contentDescription = DragIds.DROP_C2
+            },
+            PuzzlePair("R2", binding.dragR2, binding.dropR2).also {
+                it.dragView.contentDescription = DragIds.DRAG_R2
+                it.dropView.contentDescription = DragIds.DROP_R2
+            },
+            PuzzlePair("L3", binding.dragL3, binding.dropL3).also {
+                it.dragView.contentDescription = DragIds.DRAG_L3
+                it.dropView.contentDescription = DragIds.DROP_L3
+            },
+            PuzzlePair("C3", binding.dragC3, binding.dropC3).also {
+                it.dragView.contentDescription = DragIds.DRAG_C3
+                it.dropView.contentDescription = DragIds.DROP_C3
+            },
+            PuzzlePair("R3", binding.dragR3, binding.dropR3).also {
+                it.dragView.contentDescription = DragIds.DRAG_R3
+                it.dropView.contentDescription = DragIds.DROP_R3
+            },
         )
 
         pairs.forEach { attachDragBehavior(it) }

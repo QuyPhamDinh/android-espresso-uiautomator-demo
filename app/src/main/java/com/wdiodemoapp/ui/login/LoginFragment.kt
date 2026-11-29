@@ -15,6 +15,9 @@ import androidx.fragment.app.Fragment
 import com.wdiodemoapp.R
 import com.wdiodemoapp.databinding.FragmentLoginBinding
 import com.wdiodemoapp.ui.applyTopThirdOffset
+import com.wdiodemoapp.uiidentifiers.LoginIds
+import com.wdiodemoapp.uiidentifiers.ScreenIds
+import com.wdiodemoapp.uiresources.R as UiR
 
 class LoginFragment : Fragment() {
 
@@ -36,6 +39,16 @@ class LoginFragment : Fragment() {
 
         applyTopThirdOffset(binding.loginScreen, binding.loginContent)
 
+        binding.loginScreen.contentDescription = ScreenIds.LOGIN
+        binding.buttonLoginContainer.contentDescription = LoginIds.LOGIN_TAB
+        binding.buttonSignUpContainer.contentDescription = LoginIds.SIGNUP_TAB
+        binding.inputEmail.contentDescription = LoginIds.EMAIL
+        binding.inputPassword.contentDescription = LoginIds.PASSWORD
+        binding.inputRepeatPassword.contentDescription = LoginIds.REPEAT_PASSWORD
+        binding.buttonBiometric.contentDescription = LoginIds.BIOMETRIC_BUTTON
+        binding.buttonLogin.contentDescription = LoginIds.LOGIN_BUTTON
+        binding.buttonSignUp.contentDescription = LoginIds.SIGNUP_BUTTON
+
         binding.loginHeader.setOnClickListener { dismissKeyboard() }
         binding.loginContent.setOnClickListener { dismissKeyboard() }
 
@@ -50,8 +63,8 @@ class LoginFragment : Fragment() {
             dismissKeyboard()
             if (validateInputs(requireRepeatPassword = false)) {
                 showAlert(
-                    title = getString(R.string.alert_login_title),
-                    message = getString(R.string.alert_login_message),
+                    title = getString(UiR.string.alert_login_title),
+                    message = getString(UiR.string.alert_login_message),
                 )
             }
         }
@@ -60,8 +73,8 @@ class LoginFragment : Fragment() {
             dismissKeyboard()
             if (validateInputs(requireRepeatPassword = true)) {
                 showAlert(
-                    title = getString(R.string.alert_signup_title),
-                    message = getString(R.string.alert_signup_message),
+                    title = getString(UiR.string.alert_signup_title),
+                    message = getString(UiR.string.alert_signup_message),
                 )
             }
         }
@@ -126,8 +139,8 @@ class LoginFragment : Fragment() {
                 ) {
                     super.onAuthenticationSucceeded(result)
                     showAlert(
-                        title = getString(R.string.alert_login_title),
-                        message = getString(R.string.alert_login_message),
+                        title = getString(UiR.string.alert_login_title),
+                        message = getString(UiR.string.alert_login_message),
                     )
                 }
 
@@ -139,9 +152,9 @@ class LoginFragment : Fragment() {
         )
 
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(getString(R.string.biometric_prompt_title))
-            .setSubtitle(getString(R.string.biometric_prompt_subtitle))
-            .setNegativeButtonText(getString(R.string.biometric_prompt_cancel))
+            .setTitle(getString(UiR.string.biometric_prompt_title))
+            .setSubtitle(getString(UiR.string.biometric_prompt_subtitle))
+            .setNegativeButtonText(getString(UiR.string.biometric_prompt_cancel))
             .setAllowedAuthenticators(
                 BiometricManager.Authenticators.BIOMETRIC_STRONG or
                     BiometricManager.Authenticators.BIOMETRIC_WEAK,
@@ -184,7 +197,7 @@ class LoginFragment : Fragment() {
         val dialog = AlertDialog.Builder(requireContext())
             .setTitle(title)
             .setMessage(message)
-            .setPositiveButton(R.string.alert_ok, null)
+            .setPositiveButton(UiR.string.alert_ok, null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isAllCaps = true

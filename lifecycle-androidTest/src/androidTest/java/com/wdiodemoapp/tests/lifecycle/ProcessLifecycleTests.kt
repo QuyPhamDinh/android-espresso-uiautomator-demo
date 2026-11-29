@@ -40,8 +40,9 @@ class ProcessLifecycleTests {
 
     @Test
     fun processRecreationClearsTemporaryFormsState() {
+        val draft = "Draft before kill"
         forms.open()
-            .enterText("Draft before kill")
+            .enterText(draft)
             .setSwitch(true)
 
         system.sendToBackground()
@@ -49,19 +50,20 @@ class ProcessLifecycleTests {
         system.activateApp()
 
         forms.open()
-            .assertStateCleared()
+            .assertStateCleared(previousDraft = draft)
     }
 
     @Test
     fun forceStopClearsTemporaryFormsState() {
+        val draft = "Draft before termination"
         forms.open()
-            .enterText("Draft before termination")
+            .enterText(draft)
             .setSwitch(true)
 
         system.forceStop()
         system.activateApp()
 
         forms.open()
-            .assertStateCleared()
+            .assertStateCleared(previousDraft = draft)
     }
 }

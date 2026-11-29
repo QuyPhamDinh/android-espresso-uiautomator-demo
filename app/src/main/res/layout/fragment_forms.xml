@@ -4,7 +4,6 @@
     android:id="@+id/forms_screen"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:contentDescription="Forms-screen"
     android:fillViewport="true">
 
     <LinearLayout
@@ -36,7 +35,6 @@
             android:layout_height="48dp"
             android:layout_marginTop="6dp"
             android:background="@drawable/bg_input"
-            android:contentDescription="text-input"
             android:hint="@string/forms_input_hint"
             android:inputType="text"
             android:paddingHorizontal="12dp"
@@ -56,7 +54,6 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:contentDescription="input-text-result"
             android:minHeight="24dp"
             android:text=""
             android:textColor="@color/text_primary"
@@ -76,7 +73,6 @@
             android:layout_height="48dp"
             android:layout_marginTop="4dp"
             android:checked="false"
-            android:contentDescription="switch"
             android:saveEnabled="false" />
 
         <TextView
@@ -84,7 +80,6 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:contentDescription="switch-text"
             android:text="@string/forms_switch_off"
             android:textColor="@color/text_secondary"
             android:textSize="13sp" />
@@ -104,7 +99,6 @@
             android:layout_marginTop="6dp"
             android:background="@drawable/bg_input"
             android:clickable="true"
-            android:contentDescription="Dropdown"
             android:focusable="true"
             android:gravity="center_vertical"
             android:orientation="horizontal"
@@ -127,7 +121,6 @@
                 android:id="@+id/dropdown_chevron"
                 android:layout_width="24dp"
                 android:layout_height="24dp"
-                android:contentDescription="dropdown-chevron"
                 android:src="@drawable/ic_arrow_drop_down" />
         </LinearLayout>
 
@@ -152,7 +145,6 @@
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1"
                 android:backgroundTint="@color/wdio_orange"
-                android:contentDescription="button-Active"
                 android:text="@string/forms_button_active"
                 android:textColor="@android:color/white" />
 
@@ -162,7 +154,6 @@
                 android:layout_height="48dp"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
-                android:contentDescription="button-Inactive"
                 android:enabled="false"
                 android:text="@string/forms_button_inactive"
                 android:textColor="@color/inactive_text"

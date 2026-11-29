@@ -1,6 +1,7 @@
 package com.wdiodemoapp.testshared
 
 import androidx.test.platform.app.InstrumentationRegistry
+import com.wdiodemoapp.uiidentifiers.DeepLinkRoutes
 
 /**
  * Runtime test configuration with optional InstrumentationRegistry overrides.
@@ -10,7 +11,7 @@ object TestConfig {
         InstrumentationRegistry.getArguments().getString(key)?.takeIf { it.isNotBlank() } ?: default
 
     val packageName: String get() = arg("targetPackage", "com.wdiodemoapp")
-    val deepLinkScheme: String get() = arg("deepLinkScheme", "wdio://")
+    val deepLinkScheme: String get() = arg("deepLinkScheme", DeepLinkRoutes.SCHEME_URI)
 
     val uiTimeoutMs: Long = 10_000L
     val dialogTimeoutMs: Long = 11_000L

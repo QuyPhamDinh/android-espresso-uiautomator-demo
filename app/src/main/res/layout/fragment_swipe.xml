@@ -3,7 +3,6 @@
     android:id="@+id/swipe_screen"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:contentDescription="Swipe-screen"
     android:fillViewport="true">
 
     <LinearLayout
@@ -40,8 +39,7 @@
         <androidx.viewpager2.widget.ViewPager2
             android:id="@id/Carousel"
             android:layout_width="match_parent"
-            android:layout_height="260dp"
-            android:contentDescription="Carousel" />
+            android:layout_height="260dp" />
 
         <TextView
             android:id="@+id/carousel_indicator"
@@ -69,7 +67,6 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_brand_badge"
-                android:contentDescription="WebdriverIO logo"
                 android:gravity="center"
                 android:paddingHorizontal="28dp"
                 android:paddingVertical="20dp"

@@ -1,13 +1,14 @@
 package com.wdiodemoapp.tests.forms
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.wdiodemoapp.framework.rules.AppHybridTestRule
 import com.wdiodemoapp.framework.screens.AlertRobot
 import com.wdiodemoapp.framework.screens.FormsRobot
-import com.wdiodemoapp.testshared.AccessibilityIds
 import com.wdiodemoapp.testshared.RegressionTest
 import com.wdiodemoapp.testshared.SmokeTest
-import com.wdiodemoapp.testshared.UiText
+import com.wdiodemoapp.uiidentifiers.AccessibilityIds
+import com.wdiodemoapp.uiresources.R as UiR
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,6 +18,9 @@ class FormsInteractionTests {
 
     @get:Rule
     val app = AppHybridTestRule()
+
+    private fun str(resId: Int): String =
+        InstrumentationRegistry.getInstrumentation().targetContext.getString(resId)
 
     @SmokeTest
     @Test
@@ -51,12 +55,19 @@ class FormsInteractionTests {
     @RegressionTest
     @Test
     fun activeButtonOpensAlertAndClosesWithAllThreeButtons() {
+        val title = str(UiR.string.forms_alert_title)
+        val message = str(UiR.string.forms_alert_message)
+        val buttons = listOf(
+            str(UiR.string.forms_alert_ask_later),
+            str(UiR.string.forms_alert_cancel),
+            str(UiR.string.alert_ok),
+        )
         FormsRobot.open()
-        UiText.Forms.ACTIVE_DIALOG_BUTTONS.forEach { buttonLabel ->
+        buttons.forEach { buttonLabel ->
             FormsRobot.tapActiveButton()
-            AlertRobot.assertMessageContains(UiText.Forms.ACTIVE_DIALOG_MESSAGE)
+            AlertRobot.assertMessageContains(message)
                 .tapButton(buttonLabel)
-                .assertNoDialogWithText(UiText.Forms.ACTIVE_DIALOG_TITLE_PREFIX)
+                .assertNoDialogWithText(title)
         }
     }
 
@@ -66,6 +77,6 @@ class FormsInteractionTests {
         FormsRobot.open()
             .assertInactiveButtonDisabled()
             .tapInactiveButton()
-        AlertRobot.assertNoDialogWithText(UiText.Forms.ACTIVE_DIALOG_TITLE_PREFIX)
+        AlertRobot.assertNoDialogWithText(str(UiR.string.forms_alert_title))
     }
 }

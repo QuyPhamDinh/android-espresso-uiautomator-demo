@@ -1,12 +1,13 @@
 package com.wdiodemoapp.tests.auth
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.wdiodemoapp.framework.rules.AppHybridTestRule
 import com.wdiodemoapp.framework.screens.AlertRobot
 import com.wdiodemoapp.framework.screens.LoginRobot
 import com.wdiodemoapp.testshared.SmokeTest
 import com.wdiodemoapp.testshared.TestConfig
-import com.wdiodemoapp.testshared.UiText
+import com.wdiodemoapp.uiresources.R as UiR
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,23 +19,28 @@ class LoginAndSignupTests {
     @get:Rule
     val app = AppHybridTestRule()
 
+    private fun str(resId: Int): String =
+        InstrumentationRegistry.getInstrumentation().targetContext.getString(resId)
+
     @Test
     fun successfulLoginShowsSuccessAlertAndDismisses() {
+        val title = str(UiR.string.alert_login_title)
         LoginRobot.open()
             .login(TestConfig.TEST_EMAIL, TestConfig.TEST_PASSWORD)
 
-        AlertRobot.assertTitleOrMessageContains(UiText.Login.LOGIN_SUCCESS_TITLE)
-            .tapButton(UiText.Common.OK)
-            .assertNoDialogWithText(UiText.Login.LOGIN_SUCCESS_TITLE)
+        AlertRobot.assertTitleOrMessageContains(title)
+            .tapButton(str(UiR.string.alert_ok))
+            .assertNoDialogWithText(title)
     }
 
     @Test
     fun successfulSignupShowsSignedUpAlertAndDismisses() {
+        val title = str(UiR.string.alert_signup_title)
         LoginRobot.open()
             .signUp(TestConfig.TEST_EMAIL, TestConfig.TEST_PASSWORD)
 
-        AlertRobot.assertTitleOrMessageContains(UiText.Login.SIGNUP_SUCCESS_TITLE)
-            .tapButton(UiText.Common.OK)
-            .assertNoDialogWithText(UiText.Login.SIGNUP_SUCCESS_TITLE)
+        AlertRobot.assertTitleOrMessageContains(title)
+            .tapButton(str(UiR.string.alert_ok))
+            .assertNoDialogWithText(title)
     }
 }

@@ -8,9 +8,9 @@ import androidx.test.espresso.matcher.ViewMatchers.isSelected
 import com.wdiodemoapp.framework.core.CustomMatchers.hasMinimumTouchTargetDp
 import com.wdiodemoapp.framework.core.EspressoActions.onDesc
 import com.wdiodemoapp.framework.core.EspressoActions.tapDesc
-import com.wdiodemoapp.testshared.AccessibilityIds
 import com.wdiodemoapp.testshared.NavigationScreen
 import com.wdiodemoapp.testshared.SystemActions
+import com.wdiodemoapp.uiidentifiers.AccessibilityIds
 import org.hamcrest.Matchers.allOf
 
 /**

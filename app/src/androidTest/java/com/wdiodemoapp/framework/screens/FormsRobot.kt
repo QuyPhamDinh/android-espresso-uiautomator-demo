@@ -24,10 +24,11 @@ import com.wdiodemoapp.framework.core.EspressoActions.onDesc
 import com.wdiodemoapp.framework.core.EspressoActions.replaceTextAndCloseKeyboard
 import com.wdiodemoapp.framework.core.EspressoActions.scrollIfNeededAndTap
 import com.wdiodemoapp.framework.core.EspressoActions.tapDesc
-import com.wdiodemoapp.testshared.AccessibilityIds
 import com.wdiodemoapp.testshared.FormsScreen
 import com.wdiodemoapp.testshared.NavigationScreen
+import com.wdiodemoapp.uiidentifiers.AccessibilityIds
 import org.hamcrest.Matcher
+import org.hamcrest.Matchers.not
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.instanceOf
@@ -58,7 +59,10 @@ open class EspressoFormsRobot(
         onDesc(AccessibilityIds.Forms.TEXT_INPUT).check(matches(withText(expected)))
     }
 
-    override fun assertInputEmpty(): EspressoFormsRobot = apply {
+    override fun assertInputEmpty(previousDraft: String?): EspressoFormsRobot = apply {
+        if (previousDraft != null) {
+            onDesc(AccessibilityIds.Forms.TEXT_INPUT).check(matches(not(withText(previousDraft))))
+        }
         onDesc(AccessibilityIds.Forms.TEXT_INPUT).check(matches(withText("")))
     }
 
@@ -122,8 +126,8 @@ open class EspressoFormsRobot(
         scrollIfNeededAndTap(withContentDescription(AccessibilityIds.Forms.INACTIVE_BUTTON))
     }
 
-    override fun assertStateCleared(): EspressoFormsRobot = apply {
-        assertInputEmpty()
+    override fun assertStateCleared(previousDraft: String?): EspressoFormsRobot = apply {
+        assertInputEmpty(previousDraft)
         assertSwitchChecked(false)
     }
 }
