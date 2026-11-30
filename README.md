@@ -1,6 +1,63 @@
 # WdioNativeDemoApp (`com.wdiodemoapp`)
 
-Native Kotlin Android demo application built with Android Views + ViewBinding to match the controls, accessibility IDs (`contentDescription`), `resource-id` conventions, dialogs, deep links, WebView, biometrics, and gesture interactions required by the Appium/WebdriverIO Android test suite and ready for Android Espresso testing.
+Native Kotlin Android demo application built with Android Views + ViewBinding, plus a hybrid **Espresso + UIAutomator** instrumentation test framework that exercises it. The app mirrors the controls, accessibility IDs (`contentDescription`), `resource-id` conventions, dialogs, deep links, WebView, biometrics, and gesture interactions required by the Appium/WebdriverIO Android test suite.
+
+- **App:** single-activity, 6-tab demo app (`com.wdiodemoapp`)
+- **Tests:** 25 instrumentation tests across 11 classes (23 in `:app`, 2 in `:lifecycle-androidTest`)
+- **Contract:** one shared locator/string source of truth used by the app and every test module
+
+---
+
+## Table of Contents
+
+1. [Quick Start](#quick-start)
+2. [App Overview](#app-overview)
+3. [Project Structure](#project-structure)
+4. [Test Framework Architecture](#test-framework-architecture)
+5. [Test Inventory](#test-inventory)
+6. [Running Tests](#running-tests)
+7. [CI Pipeline](#ci-pipeline)
+8. [Reports & Failure Artifacts](#reports--failure-artifacts)
+9. [Determinism & Isolation](#determinism--isolation)
+10. [Adding a New Test](#adding-a-new-test)
+11. [Troubleshooting](#troubleshooting)
+12. [Navigation & Deep Links](#navigation--deep-links)
+13. [Window Insets, Top Offset & Branding](#window-insets-top-offset--branding)
+14. [Screen & Control Reference](#screen--control-reference)
+15. [Cross-checking with Appium](#cross-checking-with-appium)
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+| Requirement | Version / Notes |
+| :--- | :--- |
+| JDK | 17 for the project (`sourceCompatibility`/`targetCompatibility`); CI builds with JDK 25 |
+| Android SDK Platform | `android-37` (`compileSdk = 37`) |
+| Build Tools | `36.0.0` |
+| Gradle | `9.6.0` via the checked-in wrapper (`./gradlew`) |
+| Android Gradle Plugin | `9.5.2` |
+| Device | API 26+ emulator or physical device, reachable over `adb` |
+| `local.properties` | Must exist with `sdk.dir=/path/to/Android/sdk` (git-ignored) |
+
+### Build and run
+
+```bash
+# Build the app APK and both instrumentation test APKs
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :lifecycle-androidTest:assembleDebugAndroidTest
+
+# Run the in-app Espresso/UIAutomator suite (23 tests)
+./gradlew :app:connectedDebugAndroidTest -PuseTestOrchestrator=true
+
+# Run the external process-kill/force-stop suite (2 tests)
+./gradlew :lifecycle-androidTest:connectedDebugAndroidTest -PuseTestOrchestrator=true
+```
+
+> **Important:** run `:app:connectedDebugAndroidTest` and `:lifecycle-androidTest:connectedDebugAndroidTest` as **separate** Gradle invocations. AGP uninstalls `:app` when the `:app` connected task tears down, which would break the lifecycle host's `am kill`/`am force-stop` targets.
+
+The `Makefile` wraps these commands and adds suite filtering, device selection, and sharding — see [Running Tests](#running-tests).
 
 ---
 
@@ -15,6 +72,7 @@ Native Kotlin Android demo application built with Android Views + ViewBinding to
 | **Build System** | Gradle `9.6.0`, Android Gradle Plugin `9.5.2` (built-in Kotlin), Java `17` target |
 | **UI Toolkit** | Android Views XML + ViewBinding (`AppCompat`, `MaterialComponents`, `ViewPager2`, `BiometricPrompt`, `WebView`) |
 | **Deep Link Scheme** | `wdio://` |
+| **Cleartext traffic** | Allowed (`android:usesCleartextTraffic="true"`) so the test WebView can reach the in-process local server |
 
 ---
 
@@ -22,60 +80,433 @@ Native Kotlin Android demo application built with Android Views + ViewBinding to
 
 ```text
 android-espresso-uiautomator-demo/
-├── build.gradle.kts
-├── settings.gradle.kts                                   # Multi-module build (:app, :test-shared, :lifecycle-androidTest)
-├── gradle.properties
-├── local.properties
+├── Makefile                                        # Suite/device/shard entry points
+├── build.gradle.kts                                # AGP 9.5.2 plugin declarations
+├── settings.gradle.kts                             # Includes :app, :ui-identifiers, :ui-resources, :test-shared, :lifecycle-androidTest
+├── gradle.properties / gradle/wrapper/             # Gradle 9.6.0 wrapper
 ├── gradlew / gradlew.bat
-├── test-shared/                                          # Shared UIAutomator & JUnit core module
-│   ├── build.gradle.kts
+├── local.properties                                # sdk.dir (git-ignored)
+│
+├── ui-identifiers/                                 # Compile-time locator contract (no resources)
+│   └── src/main/java/com/wdiodemoapp/uiidentifiers/
+│       ├── AccessibilityIds.kt                     # Facade: Tabs, Screens, DeepLinks, Home, Login, Forms, Swipe, Drag
+│       ├── NavigationIds.kt                        # TabIds, ScreenIds, DeepLinkRoutes
+│       ├── HomeIds.kt / LoginIds.kt / FormsIds.kt   # Per-screen contentDescription constants
+│       └── SwipeIds.kt / DragIds.kt                # Carousel cards, drag/drop pairs
+│
+├── ui-resources/                                   # Localized strings shared by app + tests
+│   └── src/main/res/values/
+│       ├── strings_common.xml / strings_navigation.xml
+│       └── strings_home.xml / strings_login.xml / strings_forms.xml / strings_swipe.xml / strings_drag.xml
+│
+├── test-shared/                                    # Driver-agnostic test core (JUnit + UIAutomator)
+│   ├── build.gradle.kts                            # api-exposes :ui-identifiers, :ui-resources, JUnit, runner, rules, uiautomator
 │   └── src/main/java/com/wdiodemoapp/testshared/
-│       ├── AccessibilityIds.kt                           # Central locator contract across all modules
-│       ├── TestConfig.kt                                 # Timeouts, package ID, deep-link scheme, credentials
-│       ├── TestAnnotations.kt                            # @SmokeTest, @RegressionTest, @AccessibilityTest, @LifecycleTest, @WebViewTest
-│       ├── SystemActions.kt                              # UIAutomator Home/Recents, deep links, ps/am kill, am force-stop
-│       ├── FailureArtifactsRule.kt                       # Screenshot + hierarchy XML + logcat capture on failure
-│       └── FontScaleRule.kt                              # System font_scale override + restore rule
-├── lifecycle-androidTest/                                # External host APK for OS process kill & force-stop tests
-│   ├── build.gradle.kts                                  # Compiles only ProcessLifecycleTests.kt from :app/src/androidTest
-│   └── src/main/AndroidManifest.xml                      # Self-hosted package (com.wdiodemoapp.lifecycle.host) with <queries>
-└── app/
-    ├── build.gradle.kts                                  # Excludes ProcessLifecycleTests.kt from :app androidTest runner
-    └── src/
-        ├── main/
-        │   ├── AndroidManifest.xml
-        │   └── java/com/wdiodemoapp/
-        │       ├── MainActivity.kt                       # Single-activity 6-tab host, window insets, wdio:// deep links
-        │       ├── IdlingHooks.kt                        # Espresso CountingIdlingResources (WebView + ViewPager2)
-        │       └── ui/
-        │           ├── ViewInsetsHelper.kt               # One-time ~1/3 top vertical offset helper
-        │           ├── home/HomeFragment.kt
-        │           ├── webview/WebViewFragment.kt
-        │           ├── login/LoginFragment.kt            # Login / Sign Up form, AlertDialog, BiometricPrompt
-        │           ├── forms/FormsFragment.kt            # Text input, switch, ListView dropdown, active/inactive buttons
-        │           ├── swipe/SwipeFragment.kt            # ViewPager2 6-card carousel + bottom reveal badge
-        │           └── drag/DragFragment.kt              # 3x3 touch-drag puzzle + renew / button-Retry
-        └── androidTest/java/com/wdiodemoapp/
-            ├── framework/
-            │   ├── core/                                 # IdlingResourceRule, EspressoActions, GestureActions, CustomMatchers
-            │   ├── rules/AppHybridTestRule.kt            # ActivityScenario + SystemActions + FailureArtifactsRule
-            │   └── screens/                              # Screen Robots (Navigation, Alert, Home, Login, Forms, Swipe, Drag, WebView)
-            └── tests/                                    # All 11 test suites in one place (25 tests total)
-                ├── navigation/ (TabBarNavigationTests, DeepLinkNavigationTests)
-                ├── auth/ (LoginAndSignupTests)
-                ├── forms/ (FormsInteractionTests)
-                ├── swipe/ (SwipeCarouselTests)
-                ├── drag/ (DragAndDropTests)
-                ├── webview/ (WebViewTests)
-                ├── accessibility/ (HomeAccessibilityTests, FormsFontScaleTests)
-                └── lifecycle/ (WarmResumeTests, ProcessLifecycleTests [hosted by :lifecycle-androidTest])
+│       ├── ScreenContracts.kt                      # NavigationScreen + FormsScreen interfaces
+│       ├── UiAutomatorRobots.kt                    # Out-of-process implementations of those contracts
+│       ├── SystemActions.kt                        # Home/Recents, deep links, ps, am kill, am force-stop
+│       ├── Waiters.kt                              # waitUntil / waitUntilNoThrow polling helpers
+│       ├── TestAnnotations.kt                      # @SmokeTest, @RegressionTest, @AccessibilityTest, @LifecycleTest, @WebViewTest
+│       ├── TestConfig.kt                           # Package/scheme overrides, timeouts, test credentials
+│       ├── FailureArtifactsRule.kt                 # Screenshot + hierarchy XML + logcat on failure
+│       └── FontScaleRule.kt                        # System font_scale override + restore
+│
+├── app/
+│   ├── build.gradle.kts                            # App + androidTest deps, Orchestrator opt-in
+│   └── src/
+│       ├── main/
+│       │   ├── AndroidManifest.xml                 # INTERNET, USE_BIOMETRIC, wdio:// intent filter
+│       │   └── java/com/wdiodemoapp/
+│       │       ├── MainActivity.kt                 # 6-tab host, insets, wdio:// deep links, EXTRA_WEBVIEW_URL
+│       │       ├── IdlingHooks.kt                  # CountingIdlingResources: TabNavigation, WebViewPageLoad, CarouselScroll
+│       │       └── ui/
+│       │           ├── ViewInsetsHelper.kt         # One-time ~1/3 top offset
+│       │           ├── home/HomeFragment.kt
+│       │           ├── webview/WebViewFragment.kt  # Default https://webdriver.io/, URL overridable
+│       │           ├── login/LoginFragment.kt      # Login/Sign Up, AlertDialog, BiometricPrompt
+│       │           ├── forms/FormsFragment.kt      # Input, switch, ListView dropdown, active/inactive
+│       │           ├── swipe/SwipeFragment.kt      # ViewPager2 6-card carousel + reveal badge
+│       │           └── drag/DragFragment.kt        # 3x3 touch-drag puzzle + renew / Retry
+│       └── androidTest/java/com/wdiodemoapp/
+│           ├── framework/
+│           │   ├── core/
+│           │   │   ├── IdlingResourceRule.kt       # Register/unregister IdlingResources
+│           │   │   ├── EspressoActions.kt          # Scroll-aware taps, text entry, keyboard dismissal
+│           │   │   ├── GestureActions.kt           # Espresso coordinates + UIAutomator pixel drag
+│           │   │   ├── CustomMatchers.kt           # Touch-target and accessible-name assertions
+│           │   │   └── LocalWebServerRule.kt       # Deterministic in-process WebView fixture
+│           │   ├── rules/AppHybridTestRule.kt      # ActivityScenario + SystemActions + FailureArtifactsRule
+│           │   └── screens/                        # 8 Espresso Screen Robots
+│           │       ├── NavigationRobot.kt / AlertRobot.kt / HomeRobot.kt
+│           │       ├── LoginRobot.kt / FormsRobot.kt / SwipeRobot.kt
+│           │       └── DragRobot.kt / WebViewRobot.kt
+│           └── tests/                              # 10 test classes / 23 tests
+│               ├── navigation/ (TabBarNavigationTests, DeepLinkNavigationTests)
+│               ├── auth/ (LoginAndSignupTests)
+│               ├── forms/ (FormsInteractionTests)
+│               ├── swipe/ (SwipeCarouselTests)
+│               ├── drag/ (DragAndDropTests)
+│               ├── webview/ (WebViewTests)
+│               ├── accessibility/ (HomeAccessibilityTests, FormsFontScaleTests)
+│               └── lifecycle/ (WarmResumeTests)
+│
+├── lifecycle-androidTest/                          # External host APK (com.wdiodemoapp.lifecycle.host)
+│   ├── build.gradle.kts                            # Depends on :app:installDebug for connected tests
+│   ├── src/main/AndroidManifest.xml                # <queries> for com.wdiodemoapp
+│   └── src/androidTest/java/com/wdiodemoapp/tests/lifecycle/
+│       └── ProcessLifecycleTests.kt                # 2 tests: am kill + am force-stop
+│
+├── scripts/
+│   ├── run-device-tests.sh                         # Serial selection, result/artifact collection, font_scale restore
+│   └── write-github-summary.py                     # JUnit XML -> GitHub Actions step summary
+│
+└── .github/workflows/android-tests.yml             # Build + emulator matrix + sharding + artifacts
 ```
+
+### Module graph
+
+```text
+:ui-identifiers ──┐
+:ui-resources ────┼──> :app  (app + androidTest)
+                  ├──> :test-shared ──> :app:androidTest
+                  └──> :test-shared ──> :lifecycle-androidTest:androidTest
+```
+
+`:ui-identifiers` and `:ui-resources` are plain Android libraries with no dependencies. `:test-shared` `api`-exposes them plus JUnit/UIAutomator so every test module sees the same contract.
+
+---
+
+## Test Framework Architecture
+
+The framework is layered so that a locator, string, or screen action is defined once and reused by both in-process Espresso tests and out-of-process UIAutomator tests.
+
+### 1. Locator & string contract (`:ui-identifiers`, `:ui-resources`)
+
+- **`AccessibilityIds`** is the single source of truth for every `contentDescription` and resource-id string used by the app and tests. It is a facade over `TabIds`, `ScreenIds`, `DeepLinkRoutes`, `HomeIds`, `LoginIds`, `FormsIds`, `SwipeIds`, and `DragIds`.
+- **`ui-resources`** owns user-visible strings (headers, dialog titles, labels, hints). Tests assert against these resources instead of hard-coded literals, so localization changes do not silently break tests. Dropdown option values live in `FormsIds.DROPDOWN_OPTIONS` because they are also locator content.
+- The app's fragments assign these constants to `contentDescription` at runtime, and every test module reads the same constants, so a renamed locator fails compilation in the app **and** all tests rather than failing at runtime.
+
+### 2. Shared test core (`:test-shared`)
+
+| File | Responsibility |
+| :--- | :--- |
+| `ScreenContracts.kt` | `NavigationScreen` and `FormsScreen` interfaces — the driver-agnostic API a test can use |
+| `UiAutomatorRobots.kt` | `UiAutomatorNavigationRobot` / `UiAutomatorFormsRobot` implement those contracts using `UiDevice` + `By.desc(...)` |
+| `SystemActions.kt` | OS-level actions: `activateApp`, `openDeepLink`, `sendToBackground`, `openRecents`, `mainProcessId`, `forceStop`, `killBackgroundProcess`, `awaitWindowVisible/Gone` |
+| `Waiters.kt` | `waitUntil(condition)` and `waitUntilNoThrow(block)` with configurable timeout/poll and assertion messages |
+| `TestAnnotations.kt` | Suite tags consumed by `-Pandroid.testInstrumentationRunnerArguments.annotation=...` |
+| `TestConfig.kt` | `targetPackage` / `deepLinkScheme` instrumentation overrides; 10s UI, 11s dialog, 12s process-kill timeouts; `TEST_EMAIL` / `TEST_PASSWORD` |
+| `FailureArtifactsRule.kt` | On failure: screenshot, UIAutomator hierarchy dump, scoped logcat tail |
+| `FontScaleRule.kt` | Applies `settings put system font_scale`, waits for resources to reflect it, restores the original value |
+
+### 3. Hybrid test layer (`:app/src/androidTest`)
+
+| Component | Responsibility |
+| :--- | :--- |
+| `AppHybridTestRule` | Launches an `ActivityScenario` (default `MainActivity`), exposes `device`, `system`, `scenario`, and `recreateCurrentActivity()`; auto-registers every `IdlingHooks` resource and chains `FailureArtifactsRule` |
+| `IdlingResourceRule` | Registers/unregisters `CountingIdlingResource`s; `AppHybridTestRule` uses it to auto-wire the app's idling resources |
+| `IdlingHooks` (app) | `TabNavigation`, `WebViewPageLoad`, and `CarouselScroll` idling resources so tests never `Thread.sleep`; `MainActivity` toggles the navigation one around fragment commits |
+| `EspressoActions` | `onDesc`, `tapDesc`, `scrollIfNeededAndTap`, `ensureVisible`, `replaceTextAndCloseKeyboard`, `assertDisplayed`; auto-scrolls within `ScrollView`/`NestedScrollView` |
+| `GestureActions` | `dragAndDrop(sourceDesc, targetDesc, steps)` — reads view centers with Espresso, performs a pixel-accurate UIAutomator drag |
+| `CustomMatchers` | `hasMinimumTouchTargetDp(47.5f)` and `clickableControlsHaveAccessibleNames()` accessibility assertions |
+| `LocalWebServerRule` | In-process `ServerSocket` HTTP server on `127.0.0.1` serving the DocSearch fixture (see [Determinism](#determinism--isolation)) |
+| Screen Robots | Fluent, intention-revealing actions/assertions per screen; Espresso robots implement the same `NavigationScreen`/`FormsScreen` contracts as the UIAutomator robots |
+
+### 4. Robot pattern
+
+Tests read as user intent, not selectors:
+
+```kotlin
+FormsRobot.open()
+    .enterText("Hello")
+    .assertMirrorContains("Hello")
+    .setSwitch(true)
+    .assertSwitchChecked(true)
+```
+
+Robots are objects (`FormsRobot`, `SwipeRobot`, …) backed by instantiable `EspressoFormsRobot` / `EspressoNavigationRobot` classes, which implement the driver-agnostic contracts. The out-of-process lifecycle module reuses `UiAutomatorFormsRobot` against the same contract.
+
+### 5. Test annotations
+
+| Annotation | Kind | Purpose | Where used |
+| :--- | :--- | :--- | :--- |
+| `@SmokeTest` | Suite | Fast critical-path coverage | `TabBarNavigationTests`, `DeepLinkNavigationTests`, `LoginAndSignupTests`, 2 `FormsInteractionTests` methods |
+| `@RegressionTest` | Suite | Broader functional coverage | `SwipeCarouselTests`, `DragAndDropTests`, `WebViewTests`, 3 `FormsInteractionTests` methods |
+| `@AccessibilityTest` | Suite | A11y / touch-target / font-scale checks | `HomeAccessibilityTests`, `FormsFontScaleTests` |
+| `@LifecycleTest` | Suite | Warm resume, `am kill`, `am force-stop` | `WarmResumeTests`, `ProcessLifecycleTests` |
+| `@WebViewTest` | Suite | Espresso-Web / DOM interaction | `WebViewTests` |
+| `@FormsTest` | Feature | Forms feature slice | `FormsInteractionTests`, `WarmResumeTests` |
+| `@LoginTest` | Feature | Login/Sign Up feature slice | `LoginAndSignupTests` |
+| `@NavigationTest` | Feature | Tab bar + deep-link navigation | `TabBarNavigationTests`, `DeepLinkNavigationTests` |
+| `@SwipeTest` | Feature | Swipe carousel | `SwipeCarouselTests` |
+| `@DragTest` | Feature | Drag-and-drop puzzle | `DragAndDropTests` |
+
+Suite annotations select *how deep* a run is; feature annotations select *what area* is exercised. They are stackable, so one test can appear in multiple runs: `WarmResumeTests` is `@FormsTest @LifecycleTest`, and `WebViewTests` is `@WebViewTest @RegressionTest`. Method-level tags let a single class participate in multiple suites (as `FormsInteractionTests` does).
+
+---
+
+## Test Inventory
+
+| Module | Test class | Tag(s) | Tests | Coverage |
+| :--- | :--- | :--- | ---: | :--- |
+| `:app` | `TabBarNavigationTests` | `@NavigationTest`, `@SmokeTest` | 1 | Visits all 6 tabs and returns Home |
+| `:app` | `DeepLinkNavigationTests` | `@NavigationTest`, `@SmokeTest` | 1 | `wdio://` routes open each target screen |
+| `:app` | `LoginAndSignupTests` | `@LoginTest`, `@SmokeTest` | 2 | Login and Sign Up success alerts, dismissal |
+| `:app` | `FormsInteractionTests` | `@FormsTest`, `@SmokeTest` (2), `@RegressionTest` (3) | 5 | Mirror text, switch, 3 dropdown options, active/inactive buttons |
+| `:app` | `SwipeCarouselTests` | `@SwipeTest`, `@RegressionTest` | 2 | Forward/back swipe across 6 cards; vertical reveal |
+| `:app` | `DragAndDropTests` | `@DragTest`, `@RegressionTest` | 2 | Solve puzzle + Retry; renew resets in-progress puzzle |
+| `:app` | `WebViewTests` | `@WebViewTest`, `@RegressionTest` | 2 | DocSearch DOM query + navigation; tab switch preserves WebView |
+| `:app` | `HomeAccessibilityTests` | `@AccessibilityTest` | 4 | Readable text, accessible names, 47.5dp touch targets, selected tab |
+| `:app` | `FormsFontScaleTests` | `@AccessibilityTest` | 1 | Forms usable at 2.0× font scale |
+| `:app` | `WarmResumeTests` | `@FormsTest`, `@LifecycleTest` | 3 | Home/Recents resume keeps draft + PID; recreate clears state |
+| `:lifecycle-androidTest` | `ProcessLifecycleTests` | `@LifecycleTest` | 2 | `am kill` and `am force-stop` clear temporary state |
+| **Total** | **11 classes** | | **25** | **23 in `:app` + 2 in `:lifecycle-androidTest`** |
+
+**Not automated:** the `BiometricPrompt` flow. It requires an emulator/device with an enrolled fingerprint and cannot be driven reliably on all CI images, so it is a manual check. See [Troubleshooting](#troubleshooting).
+
+---
+
+## Running Tests
+
+### Gradle
+
+All commands run from `android-espresso-uiautomator-demo/`.
+
+```bash
+# Build everything
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest \
+  :lifecycle-androidTest:assembleDebug :lifecycle-androidTest:assembleDebugAndroidTest
+
+# In-app suite with AndroidX Test Orchestrator (clearPackageData between tests)
+./gradlew :app:connectedDebugAndroidTest -PuseTestOrchestrator=true
+
+# External process-kill suite (auto-installs :app:installDebug)
+./gradlew :lifecycle-androidTest:connectedDebugAndroidTest -PuseTestOrchestrator=true
+
+# Filter by annotation
+./gradlew :app:connectedDebugAndroidTest -PuseTestOrchestrator=true \
+  -Pandroid.testInstrumentationRunnerArguments.annotation=com.wdiodemoapp.testshared.SmokeTest
+
+# Filter by class or method
+./gradlew :app:connectedDebugAndroidTest -PuseTestOrchestrator=true \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.wdiodemoapp.tests.forms.FormsInteractionTests
+```
+
+**Orchestrator is opt-in.** Without `-PuseTestOrchestrator=true`, the build uses the standard `AndroidJUnitRunner` with `animationsDisabled = true` and no `clearPackageData`. With the flag, `app/build.gradle.kts` and `lifecycle-androidTest/build.gradle.kts` add `androidx.test:orchestrator` and set `execution = "ANDROIDX_TEST_ORCHESTRATOR"`.
+
+**Test APK outputs:**
+
+- App: `app/build/outputs/apk/debug/app-debug.apk`
+- App tests: `app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk`
+- Lifecycle host: `lifecycle-androidTest/build/outputs/apk/debug/lifecycle-androidTest-debug.apk`
+- Lifecycle tests: `lifecycle-androidTest/build/outputs/apk/androidTest/debug/lifecycle-androidTest-debug-androidTest.apk`
+
+### Make targets
+
+`make` is the recommended local and CI entry point. Every target wraps `scripts/run-device-tests.sh`, which selects the device, runs Gradle, collects reports/artifacts, and restores the system font scale.
+
+| Target | Runs |
+| :--- | :--- |
+| `make test` | Full `:app` suite + `:lifecycle-androidTest` suite |
+| `make app` | `:app` suite only |
+| `make smoke` | `@SmokeTest` only |
+| `make regression` | `@RegressionTest` only |
+| `make accessibility` | `@AccessibilityTest` only |
+| `make webview` | `@WebViewTest` only |
+| `make lifecycle` | `@LifecycleTest` in `:app` + `:lifecycle-androidTest` |
+| `make forms` | `@FormsTest` only |
+| `make login` | `@LoginTest` only |
+| `make navigation` | `@NavigationTest` only |
+| `make swipe` | `@SwipeTest` only |
+| `make drag` | `@DragTest` only |
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `ANDROID_SERIAL` | auto-detect | Target a specific device (`make test ANDROID_SERIAL=emulator-5554`) |
+| `NUM_SHARDS` | `1` | Split `:app` tests across N instrumentation shards |
+| `SHARD_INDEX` | `0` | Which shard this invocation runs |
+| `PREBUILT_APKS` | `false` | Reuse APKs/cache (`--build-cache`) instead of rebuilding |
+| `GRADLE_FLAGS` | `-PuseTestOrchestrator=true` | Override Gradle flags |
+| `GRADLE` | `./gradlew` | Gradle executable |
+
+Sharding uses `-Pandroid.testInstrumentationRunnerArguments.numShards` / `shardIndex`. When `NUM_SHARDS > 1`, the lifecycle suite runs **only on shard 0**, because it mutates the target app process.
+
+`scripts/run-device-tests.sh` also:
+
+- Reads `ANDROID_SERIAL` or a `--serial <id>` prefix argument.
+- Snapshots `settings get system font_scale` for every connected device and restores it via an `EXIT` trap, so a crashed test run cannot leave the device at 2.0×.
+- Passes `artifactRunId` and `-Pandroid.enableAdditionalTestOutput=true` so failure artifacts land in a deterministic directory.
+
+### Device selection
+
+```bash
+adb devices
+make test ANDROID_SERIAL=emulator-5554
+
+# or, bypassing make:
+bash scripts/run-device-tests.sh --serial emulator-5554 \
+  ./gradlew :app:connectedDebugAndroidTest -PuseTestOrchestrator=true
+```
+
+`app/build.gradle.kts` sets `testOptions.animationsDisabled = true`; the CI emulator additionally boots with `disable-animations: true`.
+
+---
+
+## CI Pipeline
+
+[`.github/workflows/android-tests.yml`](.github/workflows/android-tests.yml) has two jobs:
+
+1. **`build-apks`** — assembles the app, app-test, lifecycle-host, and lifecycle-test APKs on `ubuntu-24.04`, uploads them plus the Gradle build cache as the `prebuilt-apks` artifact.
+2. **`android-tests`** — restores the build cache, boots an emulator matrix, runs `make "$TEST_SUITE"` with `PREBUILT_APKS=true`, publishes a step summary, and uploads results.
+
+| Setting | Value |
+| :--- | :--- |
+| Emulator | `google_apis` x86_64, Pixel 2, 4096 MB |
+| API matrix | `[36]` on PR/push; `[30,34,36]` on `main`; selectable via `workflow_dispatch` |
+| Shards | 2 by default; selectable 1/2/4 via `workflow_dispatch` |
+| AVD snapshot | Cached per API level (API 30 always cold-boots) and saved on `main` shard 0 |
+| Timeouts | 15 min build, 30 min tests |
+| Concurrency | Cancels superseded runs per ref |
+
+Manual runs accept three inputs: `suite` (`test`, `app`, `smoke`, `regression`, `accessibility`, `webview`, `lifecycle`, `forms`, `login`, `navigation`, `swipe`, `drag`), `api-levels`, and `shards`.
+
+---
+
+## Reports & Failure Artifacts
+
+Every run through `scripts/run-device-tests.sh` creates a timestamped directory:
+
+```text
+build/device-test-results/<UTC-timestamp>-<random>/
+├── app/
+│   ├── devices/<device>/...        # failure artifacts
+│   ├── html/                       # AGP connected-test HTML report
+│   └── xml/                        # JUnit XML
+└── lifecycle-androidTest/
+    ├── devices/<device>/...
+    ├── html/
+    └── xml/
+```
+
+On failure, `FailureArtifactsRule` writes into
+`failures/<artifactRunId>/<testClass>/<testMethod>/`:
+
+| File | Contents |
+| :--- | :--- |
+| `screen.png` | Device screenshot at failure time |
+| `hierarchy.xml` | UIAutomator window hierarchy dump |
+| `logcat.txt` | Logcat tail, sliced after the per-test baseline |
+
+`scripts/write-github-summary.py` parses the JUnit XML and renders a Markdown summary (status, totals, per-class table, failed/skipped test names) into `$GITHUB_STEP_SUMMARY`; without that variable it prints to stdout.
+
+---
+
+## Determinism & Isolation
+
+### WebView tests do not use the network
+
+`LocalWebServerRule` starts an in-process HTTP server on `127.0.0.1` with a random port and serves an ES5-compatible WebdriverIO DocSearch fixture:
+
+- `/` — search page with `.DocSearch`, `.DocSearch-Input`, `.DocSearch-Hit`
+- `/docs/api/browser/url`
+- `/docs/ocr-testing/ocr-testing`
+
+`WebViewTests` injects the server URL through `MainActivity.EXTRA_WEBVIEW_URL`:
+
+```kotlin
+AppHybridTestRule(
+    intentProvider = {
+        Intent(context, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_WEBVIEW_URL, webServer.baseUrl)
+    },
+)
+```
+
+The fixture is deliberately ES5-only so Chromium 83 on API 30 and modern WebViews parse it identically. The app's default URL remains `https://webdriver.io/` when no extra is supplied.
+
+### Idling resources instead of sleeps
+
+`IdlingHooks` exposes three `CountingIdlingResource`s:
+
+- `TabNavigation` — incremented while a tab fragment transaction is committing
+- `WebViewPageLoad` — incremented while the WebView reports loading
+- `CarouselScroll` — incremented while `ViewPager2` is settling
+
+`AppHybridTestRule` registers all three through `IdlingResourceRule`, so individual tests no longer manage them. `MainActivity` toggles `TabNavigation` around `commitAllowingStateLoss`, and `SwipeRobot` additionally waits for `ViewPager2.SCROLL_STATE_IDLE` and calls `onIdle()` after each swipe.
+
+### Font scale
+
+`FontScaleRule(2f)` sets `settings put system font_scale 2.0`, waits until `resources.configuration.fontScale` reflects it, and restores the original value in `finally`. `scripts/run-device-tests.sh` keeps a second, process-level snapshot so an instrumentation crash cannot leave the device scaled.
+
+### Process lifecycle isolation
+
+`am kill` and `am force-stop com.wdiodemoapp` would kill the test runner if it lived in the same process. `:lifecycle-androidTest` therefore builds a **separate host APK** (`com.wdiodemoapp.lifecycle.host`) with a `<queries>` entry for the app, and drives the app entirely through UIAutomator. Its `connectedDebugAndroidTest` task depends on `:app:installDebug`.
+
+### Orchestrator
+
+With `-PuseTestOrchestrator=true`, each test runs in its own instrumentation process and `clearPackageData=true` resets app data between tests. This is the most reproducible mode, at the cost of a slower run.
+
+---
+
+## Adding a New Test
+
+1. **Add the locator** to the relevant `:ui-identifiers` object (or a new object plus a facade entry in `AccessibilityIds`), and wire it into the layout/fragment.
+2. **Add user-visible strings** to `:ui-resources/src/main/res/values/strings_*.xml` if the test asserts text.
+3. **Extend a robot** in `app/src/androidTest/.../framework/screens/` (or add a new one) with intention-revealing methods. Reuse `EspressoActions`, `GestureActions`, and `Waiters`.
+4. **Write the test** under `tests/<area>/`:
+
+```kotlin
+@RegressionTest
+@RunWith(AndroidJUnit4::class)
+class MyFeatureTests {
+
+    @get:Rule
+    val app = AppHybridTestRule()
+
+    @Test
+    fun featureBehavesAsExpected() {
+        MyFeatureRobot.open()
+            .doSomething()
+            .assertSomething()
+    }
+}
+```
+
+5. **Tag** it with a feature annotation (`@FormsTest`, `@LoginTest`, …) plus one or more suite annotations so it participates in both `make forms` and `make smoke/regression/...`.
+6. **Run it** filtered:
+
+```bash
+./gradlew :app:connectedDebugAndroidTest -PuseTestOrchestrator=true \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.wdiodemoapp.tests.myarea.MyFeatureTests
+```
+
+For a test that must kill or force-stop the app, add it to `:lifecycle-androidTest` and implement it against the `NavigationScreen` / `FormsScreen` contracts using `UiAutomatorRobots` and `SystemActions`.
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause / Fix |
+| :--- | :--- |
+| `adb: command not found` | Add `$ANDROID_HOME/platform-tools` to `PATH`, or set `ADB=/path/to/adb` |
+| `No connected devices` | Boot an emulator / plug in a device; check `adb devices`; set `ANDROID_SERIAL` |
+| `SDK location not found` | Create `local.properties` with `sdk.dir=...` |
+| Orchestrator fails to install | Ensure `-PuseTestOrchestrator=true`; the runner is only added under that flag |
+| App uninstalled after `:app` tests | Expected; run the lifecycle module in a separate invocation |
+| `am kill` does not stop the app | The app must be backgrounded first; `SystemActions.killBackgroundProcess()` calls `sendToBackground()` before polling `ps` |
+| Device stuck at 2.0× font scale | `adb shell settings put system font_scale 1.0`; the script/rule normally restore it |
+| Biometric test cannot run | No automated biometric test; requires an emulator with an enrolled fingerprint |
+| WebView test blank / times out | Tests use `LocalWebServerRule`; check cleartext traffic is allowed and the fixture server started. The app default URL needs network |
+| API 30 WebView behaves differently | API 30 ships Chromium 83; keep fixture JavaScript ES5-compatible |
+| Carousel assertions flaky | `AppHybridTestRule` already registers `IdlingHooks.carouselResource`; check the `ViewPager2` `SCROLL_STATE_IDLE` wait in `SwipeRobot` instead of adding sleeps |
+| Stale test APK | `./gradlew clean` then rebuild |
 
 ---
 
 ## Navigation & Deep Links
 
 ### Bottom Tab Bar
+
 [MainActivity.kt](app/src/main/java/com/wdiodemoapp/MainActivity.kt) hosts all 6 tab fragments inside `@id/fragment_container` using `show`/`hide` transactions (preserving in-memory tab state such as loaded WebView pages and active form drafts across tab switches). The custom 6-tab bar in [activity_main.xml](app/src/main/res/layout/activity_main.xml) avoids Material `BottomNavigationView`'s 5-item cap and exposes exact `contentDescription` attributes:
 
 | Tab | View ID | `contentDescription` / Appium `~` | Espresso Matcher |
@@ -87,7 +518,10 @@ android-espresso-uiautomator-demo/
 | Swipe | `R.id.nav_swipe` | `Swipe` | `withContentDescription("Swipe")` |
 | Drag | `R.id.nav_drag` | `Drag` | `withContentDescription("Drag")` |
 
+These values are defined once in `ui-identifiers/.../NavigationIds.kt` (`TabIds`) and consumed by the app, the Espresso robots, and the UIAutomator robots.
+
 ### Deep Links (`wdio://`)
+
 `MainActivity` handles `ACTION_VIEW` intents in both `onCreate` and `onNewIntent`:
 
 | URI | Destination Tab |
@@ -98,6 +532,8 @@ android-espresso-uiautomator-demo/
 | `wdio://forms` | `Forms` |
 | `wdio://swipe` | `Swipe` |
 | `wdio://drag` | `Drag` |
+
+Routes are centralized in `DeepLinkRoutes` (`SCHEME = "wdio"`). `TestConfig.deepLinkScheme` can be overridden with the `deepLinkScheme` instrumentation argument, and `targetPackage` can override `com.wdiodemoapp`.
 
 ---
 
@@ -111,18 +547,25 @@ android-espresso-uiautomator-demo/
 
 ---
 
-## Screen & Control Reference (Espresso & Appium Locators)
+## Screen & Control Reference
+
+All identifiers below are also defined in `:ui-identifiers`; prefer the constants over string literals.
 
 ### 1. Home (`HomeFragment`)
-- **Screen container:** `R.id.home_screen` / `contentDescription="Home-screen"`
+
+- **Screen container:** `R.id.home_screen` / `contentDescription="Home-screen"` (`ScreenIds.HOME`)
 - Displays the **Quy Pham** badge, `WEBDRIVERIO` heading, and summary text centered vertically.
+- Strings: `ui-resources/.../strings_home.xml` (`home_title`, `home_subtitle`).
 
 ### 2. WebView (`WebViewFragment`)
+
 - **Screen container:** `R.id.webview_screen`
-- **WebView widget:** `android.webkit.WebView` (`R.id.webview`) loading `https://webdriver.io/` with `javaScriptEnabled = true`, `domStorageEnabled = true`, `WebView.setWebContentsDebuggingEnabled(true)`, and an in-app `WebViewClient` so navigation stays inside the app.
+- **WebView widget:** `android.webkit.WebView` (`R.id.webview`) loading `https://webdriver.io/` by default, with `javaScriptEnabled = true`, `domStorageEnabled = true`, `WebView.setWebContentsDebuggingEnabled(true)`, and an in-app `WebViewClient` so navigation stays inside the app.
+- **Test override:** `MainActivity.EXTRA_WEBVIEW_URL` replaces the default URL. `WebViewTests` uses it to point at `LocalWebServerRule`.
 
 ### 3. Login / Sign Up (`LoginFragment`)
-- **Screen container (`ScrollView`):** `R.id.login_screen` / `contentDescription="Login-screen"`
+
+- **Screen container (`ScrollView`):** `R.id.login_screen` / `contentDescription="Login-screen"` (`ScreenIds.LOGIN`)
 - **Controls:**
   - Header `TextView` (`R.id.login_header`): `android:text="Login / Sign up Form"` — tapping clears focus and dismisses the soft keyboard.
   - Mode tabs: `button-login-container` (`R.id.button_login_container`), `button-sign-up-container` (`R.id.button_sign_up_container`).
@@ -134,65 +577,50 @@ android-espresso-uiautomator-demo/
     - Login alert: title `"Success"`, message `"You are logged in!"`, button `"OK"`.
     - Sign Up alert: title `"Signed Up!"`, message `"You successfully signed up!"`, button `"OK"`.
   - `BiometricPrompt` title `"Login with Fingerprint"`, negative button `"Cancel"`; keeps the prompt open on non-matching fingerprints and shows the `"Success"` alert on match.
+- **Test note:** login/signup tests use `TestConfig.TEST_EMAIL` / `TEST_PASSWORD`; the biometric path is manual.
 
 ### 4. Forms (`FormsFragment`)
-- **Screen container (`ScrollView`):** `R.id.forms_screen` / `contentDescription="Forms-screen"`
+
+- **Screen container (`ScrollView`):** `R.id.forms_screen` / `contentDescription="Forms-screen"` (`ScreenIds.FORMS`)
 - **Controls:**
   - `text-input` (`R.id.text_input`, `EditText`, `hint="Type something"`, `saveEnabled="false"`) mirrored live into `input-text-result` (`R.id.input_text_result`).
   - `switch` (`R.id.form_switch`, `SwitchCompat`, `saveEnabled="false"`) paired with status text `switch-text` (`R.id.switch_text`).
-  - `Dropdown` (`R.id.dropdown_container`, containing non-focusable `EditText` `R.id.dropdown_value` and `dropdown-chevron` `R.id.dropdown_chevron`) opening a framework `AlertDialog` `ListView` with options: `"This app is awesome"`, `"webdriver.io is awesome"`, `"Appium is awesome"`.
+  - `Dropdown` (`R.id.dropdown_container`, containing non-focusable `EditText` `R.id.dropdown_value` and `dropdown-chevron` `R.id.dropdown_chevron`) opening a framework `AlertDialog` `ListView` with options: `"This app is awesome"`, `"webdriver.io is awesome"`, `"Appium is awesome"` (`FormsIds.DROPDOWN_OPTIONS`).
   - `button-Active` (`R.id.button_active`): opens framework `AlertDialog` (`"This button is"` / `"This button is active"`) with 3 buttons: `"Ask me later"`, `"Cancel"`, `"OK"` (`isAllCaps = true`).
   - `button-Inactive` (`R.id.button_inactive`): disabled (`android:enabled="false"`) and takes no action when tapped.
-- **Lifecycle behavior:** Temporary `text-input`, `form_switch`, and `dropdown_value` state survives warm backgrounding/Recents in memory and is explicitly cleared on Activity/process recreation (`savedInstanceState != null`).
+- **Lifecycle behavior:** Temporary `text-input`, `form_switch`, and `dropdown_value` state survives warm backgrounding/Recents in memory and is explicitly cleared on Activity/process recreation (`savedInstanceState != null`). This is verified by `WarmResumeTests` and `ProcessLifecycleTests`.
 
 ### 5. Swipe (`SwipeFragment`)
-- **Screen container (`ScrollView`):** `R.id.swipe_screen` / `contentDescription="Swipe-screen"`
+
+- **Screen container (`ScrollView`):** `R.id.swipe_screen` / `contentDescription="Swipe-screen"` (`ScreenIds.SWIPE`)
 - **Carousel (`ViewPager2`):** `R.id.Carousel`, `contentDescription="Carousel"`, plus `AccessibilityDelegateCompat` setting `info.viewIdResourceName = "Carousel"`.
-- **6 Cards:** `R.id.__CAROUSEL_ITEM_0__` .. `R.id.__CAROUSEL_ITEM_5__` (`contentDescription` and `viewIdResourceName` set to `__CAROUSEL_ITEM_0__` .. `__CAROUSEL_ITEM_5__`), full-width horizontally aligned at `x = 0` when active.
+- **6 Cards:** `R.id.__CAROUSEL_ITEM_0__` .. `R.id.__CAROUSEL_ITEM_5__` (`contentDescription` and `viewIdResourceName` set to `__CAROUSEL_ITEM_0__` .. `__CAROUSEL_ITEM_5__`, `SwipeIds.CARDS`), full-width horizontally aligned at `x = 0` when active.
 - **Below-fold reveal badge:** `R.id.wdio_logo` with `contentDescription="WebdriverIO logo"` displaying **Quy Pham** and `"You found me!!!"` after scrolling down.
 
 ### 6. Drag and Drop (`DragFragment`)
-- **Screen container:** `R.id.drag_drop_screen` / `contentDescription="Drag-drop-screen"`
+
+- **Screen container:** `R.id.drag_drop_screen` / `contentDescription="Drag-drop-screen"` (`ScreenIds.DRAG`)
 - **Puzzle controls:**
   - 9 drop targets: `drop-l1`, `drop-c1`, `drop-r1`, `drop-l2`, `drop-c2`, `drop-r2`, `drop-l3`, `drop-c3`, `drop-r3`.
   - 9 draggable tiles: `drag-l1`, `drag-c1`, `drag-r1`, `drag-l2`, `drag-c2`, `drag-r2`, `drag-l3`, `drag-c3`, `drag-r3` driven by `OnTouchListener` translation + `elevation`/`translationZ` lift and screen-bounds hit-testing (compatible with Espresso/UIAutomator `GestureActions.dragAndDrop` and Appium `dragAndDrop`).
   - Reset icon: `renew` (`R.id.renew_button`).
   - Completion view: shown once all 9 pieces match their slots, displaying `button-Retry` (`R.id.button_retry`) to reset the puzzle.
+- `DragIds.PUZZLE_PAIRS` maps each `drag-*` tile to its `drop-*` slot so tests do not duplicate the mapping.
 
 ---
 
-## Build & Run Tests
+## Cross-checking with Appium
 
-All Gradle commands run from `android-espresso-uiautomator-demo/`:
-
-```bash
-# Build app APK and both instrumentation test APKs
-./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :lifecycle-androidTest:assembleDebugAndroidTest
-
-# Run all 23 Espresso + hybrid UIAutomator tests with AndroidX Test Orchestrator (recommended)
-./gradlew :app:connectedDebugAndroidTest -PuseTestOrchestrator=true
-
-# Run external process-kill & force-stop lifecycle tests (auto-installs :app:installDebug)
-./gradlew :lifecycle-androidTest:connectedDebugAndroidTest -PuseTestOrchestrator=true
-
-# Filter by JUnit annotation (e.g. @SmokeTest, @AccessibilityTest, @LifecycleTest, @WebViewTest)
-./gradlew :app:connectedDebugAndroidTest -PuseTestOrchestrator=true \
-  -Pandroid.testInstrumentationRunnerArguments.annotation=com.wdiodemoapp.testshared.SmokeTest
-```
-
-> **Note:** Run `:app:connectedDebugAndroidTest` and `:lifecycle-androidTest:connectedDebugAndroidTest` as separate Gradle commands because AGP uninstalls `:app` at teardown of `:app:connectedDebugAndroidTest`.
-
-Generated APKs:
-- Debug app APK: `android-espresso-uiautomator-demo/app/build/outputs/apk/debug/app-debug.apk`
-- App Espresso test APK: `android-espresso-uiautomator-demo/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk`
-- Lifecycle host test APK: `android-espresso-uiautomator-demo/lifecycle-androidTest/build/outputs/apk/androidTest/debug/lifecycle-androidTest-debug-androidTest.apk`
-
-From the sibling Appium repo (`/Users/phamdinhquy/Documents/mobile-automation/appium-wdio`), you can also run the Appium/WebdriverIO Android suite against this APK via [wdio.android.native.app.conf.ts](../appium-wdio/config/wdio.android.native.app.conf.ts):
+The same APK can be driven by the sibling Appium/WebdriverIO repository, which lives next to this project:
 
 ```bash
-# Boot emulator (if needed) and run all 10 Android Appium specs against app-debug.apk
+cd ../appium-wdio
+
+# Boot an emulator (if needed) and run the Android Appium specs against app-debug.apk
 ANDROID_NPM_SCRIPT=android.native.app ./scripts/run-android-app.sh
 
 # Or run directly against an already-running emulator/device
 npm run android.native.app
 ```
+
+The Appium suite relies on the same `contentDescription` values and `resource-id` conventions documented above; the `:ui-identifiers` module is the shared contract for both frameworks.
