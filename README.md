@@ -450,37 +450,258 @@ With `-PuseTestOrchestrator=true`, each test runs in its own instrumentation pro
 
 ## Adding a New Test
 
-1. **Add the locator** to the relevant `:ui-identifiers` object (or a new object plus a facade entry in `AccessibilityIds`), and wire it into the layout/fragment.
-2. **Add user-visible strings** to `:ui-resources/src/main/res/values/strings_*.xml` if the test asserts text.
-3. **Extend a robot** in `app/src/androidTest/.../framework/screens/` (or add a new one) with intention-revealing methods. Reuse `EspressoActions`, `GestureActions`, and `Waiters`.
-4. **Write the test** under `tests/<area>/`:
+The walkthrough below adds a complete `LoginValidationTests` class. It exercises the inline validation already implemented in `LoginFragment`, so it touches every layer: locator contract → shared string → robot → test → annotation → run.
+
+> This example is illustrative. The shipped suite remains 25 tests until you add these files; doing so adds 3 tests and 1 test class.
+
+### Goal
+
+Verify three validation branches:
+
+- an invalid email shows the email error
+- a password shorter than 8 characters shows the password error
+- mismatched Sign Up passwords show the repeat-password error
+
+### Step 1 — Add the locators to `:ui-identifiers`
+
+The error views already exist in `app/src/main/res/layout/fragment_login.xml` (`R.id.error_email`, `R.id.error_password`, `R.id.error_repeat_password`) but have no `contentDescription`, so the shared contract cannot address them.
+
+Edit `ui-identifiers/src/main/java/com/wdiodemoapp/uiidentifiers/LoginIds.kt`:
 
 ```kotlin
+object LoginIds {
+    const val HEADER_TEXT = "Login / Sign up Form"
+    const val LOGIN_TAB = "button-login-container"
+    const val SIGNUP_TAB = "button-sign-up-container"
+    const val EMAIL = "input-email"
+    const val PASSWORD = "input-password"
+    const val REPEAT_PASSWORD = "input-repeat-password"
+    const val LOGIN_BUTTON = "button-LOGIN"
+    const val SIGNUP_BUTTON = "button-SIGN UP"
+    const val BIOMETRIC_BUTTON = "button-biometric"
+
+    // New: inline validation messages
+    const val ERROR_EMAIL = "error-email"
+    const val ERROR_PASSWORD = "error-password"
+    const val ERROR_REPEAT_PASSWORD = "error-repeat-password"
+}
+```
+
+No facade change is needed: `AccessibilityIds.Login` already exposes `LoginIds`.
+
+Wire the constants into the app in `app/src/main/java/com/wdiodemoapp/ui/login/LoginFragment.kt` (inside `onViewCreated`, after the existing assignments):
+
+```kotlin
+binding.errorEmail.contentDescription = LoginIds.ERROR_EMAIL
+binding.errorPassword.contentDescription = LoginIds.ERROR_PASSWORD
+binding.errorRepeatPassword.contentDescription = LoginIds.ERROR_REPEAT_PASSWORD
+```
+
+> Accessibility note: `contentDescription` overrides the spoken text for TalkBack on a `TextView`. This matches the app's existing convention (`switch-text`, `input-text-result`). If you need TalkBack to read the real message, use `viewIdResourceName` + `withId`, as the carousel does.
+
+### Step 2 — Add the user-visible strings to `:ui-resources`
+
+These already exist in `ui-resources/src/main/res/values/strings_login.xml`, so no edit is required:
+
+```xml
+<string name="error_invalid_email">Please enter a valid email address</string>
+<string name="error_invalid_password">Please enter at least 8 characters</string>
+<string name="error_password_mismatch">Please enter the same password</string>
+```
+
+If they were missing, add them there. Tests resolve them through `com.wdiodemoapp.uiresources.R`, never as literals.
+
+### Step 3 — Extend the screen robot
+
+Edit `app/src/androidTest/java/com/wdiodemoapp/framework/screens/LoginRobot.kt`. Add the `allOf` import:
+
+```kotlin
+import org.hamcrest.Matchers.allOf
+```
+
+Add these methods:
+
+```kotlin
+fun enterEmail(email: String) = apply {
+    replaceTextAndCloseKeyboard(AccessibilityIds.Login.EMAIL, email)
+}
+
+fun enterPassword(password: String) = apply {
+    replaceTextAndCloseKeyboard(AccessibilityIds.Login.PASSWORD, password)
+}
+
+fun enterRepeatPassword(repeat: String) = apply {
+    replaceTextAndCloseKeyboard(AccessibilityIds.Login.REPEAT_PASSWORD, repeat)
+}
+
+fun tapLogin() = apply {
+    tapDesc(AccessibilityIds.Login.LOGIN_BUTTON)
+}
+
+fun tapSignUp() = apply {
+    tapDesc(AccessibilityIds.Login.SIGNUP_BUTTON)
+}
+
+fun assertEmailError(message: String) = apply {
+    onDesc(AccessibilityIds.Login.ERROR_EMAIL)
+        .check(matches(allOf(isDisplayed(), withText(message))))
+}
+
+fun assertPasswordError(message: String) = apply {
+    onDesc(AccessibilityIds.Login.ERROR_PASSWORD)
+        .check(matches(allOf(isDisplayed(), withText(message))))
+}
+
+fun assertRepeatPasswordError(message: String) = apply {
+    onDesc(AccessibilityIds.Login.ERROR_REPEAT_PASSWORD)
+        .check(matches(allOf(isDisplayed(), withText(message))))
+}
+```
+
+Tests call the robot, never `onView(...)` directly. If a locator changes, only the robot changes.
+
+### Step 4 — Write the test class
+
+Create `app/src/androidTest/java/com/wdiodemoapp/tests/auth/LoginValidationTests.kt`:
+
+```kotlin
+package com.wdiodemoapp.tests.auth
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.wdiodemoapp.framework.rules.AppHybridTestRule
+import com.wdiodemoapp.framework.screens.LoginRobot
+import com.wdiodemoapp.testshared.LoginTest
+import com.wdiodemoapp.testshared.RegressionTest
+import com.wdiodemoapp.testshared.TestConfig
+import com.wdiodemoapp.uiresources.R as UiR
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@LoginTest
 @RegressionTest
 @RunWith(AndroidJUnit4::class)
-class MyFeatureTests {
+class LoginValidationTests {
 
     @get:Rule
     val app = AppHybridTestRule()
 
+    private fun str(resId: Int): String =
+        InstrumentationRegistry.getInstrumentation().targetContext.getString(resId)
+
     @Test
-    fun featureBehavesAsExpected() {
-        MyFeatureRobot.open()
-            .doSomething()
-            .assertSomething()
+    fun invalidEmailShowsInlineError() {
+        LoginRobot.open()
+            .enterEmail("not-an-email")
+            .enterPassword(TestConfig.TEST_PASSWORD)
+            .tapLogin()
+            .assertEmailError(str(UiR.string.error_invalid_email))
+    }
+
+    @Test
+    fun tooShortPasswordShowsInlineError() {
+        LoginRobot.open()
+            .enterEmail(TestConfig.TEST_EMAIL)
+            .enterPassword("short")
+            .tapLogin()
+            .assertPasswordError(str(UiR.string.error_invalid_password))
+    }
+
+    @Test
+    fun mismatchedPasswordsShowRepeatError() {
+        LoginRobot.open()
+            .switchToSignUp()
+            .enterEmail(TestConfig.TEST_EMAIL)
+            .enterPassword(TestConfig.TEST_PASSWORD)
+            .enterRepeatPassword("Different123!")
+            .tapSignUp()
+            .assertRepeatPasswordError(str(UiR.string.error_password_mismatch))
     }
 }
 ```
 
-5. **Tag** it with a feature annotation (`@FormsTest`, `@LoginTest`, …) plus one or more suite annotations so it participates in both `make forms` and `make smoke/regression/...`.
-6. **Run it** filtered:
+Why each piece matters:
+
+- `AppHybridTestRule` launches `MainActivity`, auto-registers the idling resources, and captures failure artifacts.
+- `LoginRobot.open()` navigates to Login and asserts the screen is visible.
+- One validation branch per test keeps failures precise.
+- `str(...)` resolves the localized message from `:ui-resources`, matching what the app renders.
+
+### Step 5 — Tag it
+
+```kotlin
+@LoginTest      // feature slice: make login
+@RegressionTest // suite: make regression
+```
+
+Resulting membership:
+
+| Command | Includes `LoginValidationTests`? |
+| :--- | :--- |
+| `make login` | Yes, via `@LoginTest` |
+| `make regression` | Yes, via `@RegressionTest` |
+| `make smoke` | No — validation is not a smoke path |
+| `make test` | Yes — all `:app` tests |
+
+If only the invalid-email case should be smoke, put `@SmokeTest` on that method and keep `@LoginTest` on the class, as `FormsInteractionTests` does.
+
+### Step 6 — Run it
+
+Filtered Gradle run (fastest loop):
 
 ```bash
 ./gradlew :app:connectedDebugAndroidTest -PuseTestOrchestrator=true \
-  -Pandroid.testInstrumentationRunnerArguments.class=com.wdiodemoapp.tests.myarea.MyFeatureTests
+  -Pandroid.testInstrumentationRunnerArguments.class=com.wdiodemoapp.tests.auth.LoginValidationTests
 ```
 
-For a test that must kill or force-stop the app, add it to `:lifecycle-androidTest` and implement it against the `NavigationScreen` / `FormsScreen` contracts using `UiAutomatorRobots` and `SystemActions`.
+By feature and suite:
+
+```bash
+make login
+make regression
+```
+
+Specific device:
+
+```bash
+make login ANDROID_SERIAL=emulator-5554
+```
+
+CI: run the workflow manually with `suite = login` or `suite = regression`. On failure, artifacts land under:
+
+```text
+build/device-test-results/<timestamp>-<id>/app/devices/<device>/failures/<runId>/
+└── com.wdiodemoapp.tests.auth.LoginValidationTests/<method>/
+    ├── screen.png
+    ├── hierarchy.xml
+    └── logcat.txt
+```
+
+### What changed
+
+| File | Change |
+| :--- | :--- |
+| `ui-identifiers/.../LoginIds.kt` | +3 locator constants |
+| `app/.../ui/login/LoginFragment.kt` | +3 `contentDescription` assignments |
+| `app/.../framework/screens/LoginRobot.kt` | +8 robot methods, +1 import |
+| `app/.../tests/auth/LoginValidationTests.kt` | new file, 3 tests |
+| `ui-resources/.../strings_login.xml` | no change (strings already existed) |
+| `:test-shared` | no change (Espresso-only test) |
+
+Build check before running:
+
+```bash
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+```
+
+### Black-box variant
+
+For a test that must kill or force-stop the app, add it to `:lifecycle-androidTest` instead:
+
+1. Add a `LoginScreen` contract to `test-shared/.../ScreenContracts.kt`.
+2. Add `UiAutomatorLoginRobot` to `test-shared/.../UiAutomatorRobots.kt` using `By.desc(...)`.
+3. Add the test under `lifecycle-androidTest/src/androidTest/.../tests/auth/` and tag it `@LoginTest @LifecycleTest`.
 
 ---
 
