@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_title">WEBDRIVERIO</string>
+    <string name="webview_banner">WebView Browser</string>
+    <string name="home_subtitle">Demo app for Espresso and Appium automation</string>
+    <string name="home_description">Native Android companion app matching every control, accessibility identifier, alert, picker, carousel, WebView, biometric prompt, and drag-and-drop interaction from the WDIO demo test suite.</string>
+</resources>

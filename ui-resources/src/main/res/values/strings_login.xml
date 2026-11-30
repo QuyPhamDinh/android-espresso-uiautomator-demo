@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="login_header">Login / Sign up Form</string>
+    <string name="login_tab">Login</string>
+    <string name="signup_tab">Sign up</string>
+    <string name="email_hint">Email</string>
+    <string name="password_hint">Password</string>
+    <string name="repeat_password_hint">Confirm password</string>
+    <string name="login_button">LOGIN</string>
+    <string name="signup_button">SIGN UP</string>
+    <string name="biometric_hint">When the device has Touch/FaceID (or Fingerprint) enabled, a biometrics button will be shown.</string>
+    <string name="error_invalid_email">Please enter a valid email address</string>
+    <string name="error_invalid_password">Please enter at least 8 characters</string>
+    <string name="error_password_mismatch">Please enter the same password</string>
+    <string name="alert_login_title">Success</string>
+    <string name="alert_login_message">You are logged in!</string>
+    <string name="alert_signup_title">Signed Up!</string>
+    <string name="alert_signup_message">You successfully signed up!</string>
+    <string name="biometric_prompt_title">Login with Fingerprint</string>
+    <string name="biometric_prompt_subtitle">Use your biometric credential to authenticate</string>
+    <string name="biometric_prompt_cancel">Cancel</string>
+</resources>

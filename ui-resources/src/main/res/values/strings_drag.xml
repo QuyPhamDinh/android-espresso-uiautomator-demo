@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drag_title">Drag and Drop</string>
+    <string name="drag_congrats_title">Congratulations</string>
+    <string name="drag_congrats_subtitle">You made it, click retry if you want to try it again.</string>
+    <string name="drag_retry">Retry</string>
+</resources>
