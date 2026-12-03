@@ -202,3 +202,37 @@ jobs:
           name: android-espresso-results-api-${{ matrix.api-level }}-shard-${{ matrix.shard }}
           path: build/device-test-results/
           if-no-files-found: warn
+
+  test-report:
+    name: Test report
+    needs: [build-apks, android-tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Download shard results
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: android-espresso-results-*
+          path: artifacts
+
+      - name: Merge shard results
+        run: python3 scripts/merge-test-reports.py artifacts --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Enforce build and test results
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "build=${{ needs.build-apks.result }} tests=${{ needs.android-tests.result }}"
+          for result in "${{ needs.build-apks.result }}" "${{ needs.android-tests.result }}"; do
+            case "$result" in
+              success) ;;
+              *) echo "a required job did not succeed" >&2; exit 1 ;;
+            esac
+          done

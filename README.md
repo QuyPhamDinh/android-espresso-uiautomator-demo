@@ -158,9 +158,11 @@ android-espresso-uiautomator-demo/
 │
 ├── scripts/
 │   ├── run-device-tests.sh                         # Serial selection, result/artifact collection, font_scale restore
-│   └── write-github-summary.py                     # JUnit XML -> GitHub Actions step summary
+│   ├── junit_results.py                            # Shared JUnit XML parsing for both CI summaries
+│   ├── write-github-summary.py                     # JUnit XML -> per-shard step summary
+│   └── merge-test-reports.py                       # Per-shard artifacts -> one combined step summary
 │
-└── .github/workflows/android-tests.yml             # Build + emulator matrix + sharding + artifacts
+└── .github/workflows/android-tests.yml             # Build + emulator matrix + sharding + merged report
 ```
 
 ### Module graph
@@ -354,18 +356,19 @@ bash scripts/run-device-tests.sh --serial emulator-5554 \
 
 ## CI Pipeline
 
-[`.github/workflows/android-tests.yml`](.github/workflows/android-tests.yml) has two jobs:
+[`.github/workflows/android-tests.yml`](.github/workflows/android-tests.yml) has three jobs:
 
 1. **`build-apks`** — assembles the app, app-test, lifecycle-host, and lifecycle-test APKs on `ubuntu-24.04`, uploads them plus the Gradle build cache as the `prebuilt-apks` artifact.
-2. **`android-tests`** — restores the build cache, boots an emulator matrix, runs `make "$TEST_SUITE"` with `PREBUILT_APKS=true`, publishes a step summary, and uploads results.
+2. **`android-tests`** — restores the build cache, boots an emulator matrix, runs `make "$TEST_SUITE"` with `PREBUILT_APKS=true`, publishes a per-shard step summary, and uploads results.
+3. **`test-report`** — downloads every `android-espresso-results-*` artifact, merges the JUnit XML into one summary with `scripts/merge-test-reports.py`, and fails if the build or any shard failed. This job is the stable `Test report` status check.
 
 | Setting | Value |
 | :--- | :--- |
 | Emulator | `google_apis` x86_64, Pixel 2, 4096 MB |
 | API matrix | `[36]` on PR/push; `[30,34,36]` on `main`; selectable via `workflow_dispatch` |
-| Shards | 2 by default; selectable 1/2/4 via `workflow_dispatch` |
+| Shards | 2 by default; selectable 1/2/4 via `workflow_dispatch`; both `:app` and `:lifecycle-androidTest` are sharded by the runner |
 | AVD snapshot | Cached per API level (API 30 always cold-boots) and saved on `main` shard 0 |
-| Timeouts | 15 min build, 30 min tests |
+| Timeouts | 15 min build, 30 min tests, 10 min report |
 | Concurrency | Cancels superseded runs per ref |
 
 Manual runs accept three inputs: `suite` (`test`, `app`, `smoke`, `regression`, `accessibility`, `webview`, `lifecycle`, `forms`, `login`, `navigation`, `swipe`, `drag`), `api-levels`, and `shards`.
@@ -397,7 +400,7 @@ On failure, `FailureArtifactsRule` writes into
 | `hierarchy.xml` | UIAutomator window hierarchy dump |
 | `logcat.txt` | Logcat tail, sliced after the per-test baseline |
 
-`scripts/write-github-summary.py` parses the JUnit XML and renders a Markdown summary (status, totals, per-class table, failed/skipped test names) into `$GITHUB_STEP_SUMMARY`; without that variable it prints to stdout.
+`scripts/write-github-summary.py` parses the JUnit XML and renders a Markdown summary (status, totals, per-class table, failed/skipped test names) into `$GITHUB_STEP_SUMMARY`; without that variable it prints to stdout. The `test-report` job runs `scripts/merge-test-reports.py` over the downloaded shard artifacts instead: it groups rows by artifact, module, and test class, labels each row with its API level and shard, totals the run across shards, and exits non-zero when any test failed or no reports were produced. Both scripts share the XML parsing in `scripts/junit_results.py`.
 
 ---
 
