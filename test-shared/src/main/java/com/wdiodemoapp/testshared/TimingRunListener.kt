@@ -27,7 +27,8 @@ class TimingRunListener : RunListener() {
     override fun testFinished(description: Description) {
         val start = startedAt.remove(key(description)) ?: return
         val seconds = (System.nanoTime() - start) / 1_000_000_000.0
-        append(description, seconds)
+        // Timing is diagnostic only; never let a write failure fail a test.
+        runCatching { append(description, seconds) }
     }
 
     private fun append(description: Description, seconds: Double) {
