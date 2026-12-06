@@ -17,6 +17,15 @@ object TestConfig {
     val dialogTimeoutMs: Long = 11_000L
     val processKillTimeoutMs: Long = 12_000L
 
-    const val TEST_EMAIL = "test@webdriver.io"
-    const val TEST_PASSWORD = "Test1234!"
+    /** Run `@Quarantined` tests instead of skipping them. */
+    val includeQuarantined: Boolean
+        get() = arg("includeQuarantined", "false").equals("true", ignoreCase = true)
+
+    /** Override the retry count for `@Flaky` tests (0 keeps the annotation value). */
+    val flakeRetries: Int
+        get() = arg("flakeRetries", "0").toIntOrNull()?.coerceAtLeast(0) ?: 0
+
+    // Kept for existing callers; new tests should use TestData.user().
+    const val TEST_EMAIL = TestData.DEFAULT_EMAIL
+    const val TEST_PASSWORD = TestData.DEFAULT_PASSWORD
 }

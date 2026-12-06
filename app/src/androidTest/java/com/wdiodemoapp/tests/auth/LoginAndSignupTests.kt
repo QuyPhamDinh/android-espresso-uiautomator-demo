@@ -7,7 +7,7 @@ import com.wdiodemoapp.framework.screens.AlertRobot
 import com.wdiodemoapp.framework.screens.LoginRobot
 import com.wdiodemoapp.testshared.LoginTest
 import com.wdiodemoapp.testshared.SmokeTest
-import com.wdiodemoapp.testshared.TestConfig
+import com.wdiodemoapp.testshared.TestData
 import com.wdiodemoapp.uiresources.R as UiR
 import org.junit.Rule
 import org.junit.Test
@@ -27,8 +27,9 @@ class LoginAndSignupTests {
     @Test
     fun successfulLoginShowsSuccessAlertAndDismisses() {
         val title = str(UiR.string.alert_login_title)
+        val user = TestData.user()
         LoginRobot.open()
-            .login(TestConfig.TEST_EMAIL, TestConfig.TEST_PASSWORD)
+            .login(user.email, user.password)
 
         AlertRobot.assertTitleOrMessageContains(title)
             .tapButton(str(UiR.string.alert_ok))
@@ -38,8 +39,9 @@ class LoginAndSignupTests {
     @Test
     fun successfulSignupShowsSignedUpAlertAndDismisses() {
         val title = str(UiR.string.alert_signup_title)
+        val user = TestData.user { email = "signup@webdriver.io" }
         LoginRobot.open()
-            .signUp(TestConfig.TEST_EMAIL, TestConfig.TEST_PASSWORD)
+            .signUp(user.email, user.password)
 
         AlertRobot.assertTitleOrMessageContains(title)
             .tapButton(str(UiR.string.alert_ok))

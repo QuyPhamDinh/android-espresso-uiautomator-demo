@@ -70,5 +70,16 @@ dependencies {
 
     if (useTestOrchestrator) {
         androidTestUtil("androidx.test:orchestrator:1.5.1")
+
+        // The prebuilt-APK CI path installs these APKs with adb instead of
+        // letting AGP restore a Gradle build cache on every shard.
+        val copyAndroidTestUtilApks = tasks.register<Copy>("copyAndroidTestUtilApks") {
+            from(configurations.getByName("androidTestUtil"))
+            include("**/*.apk", "*.apk")
+            into(layout.buildDirectory.dir("outputs/androidTestUtil"))
+        }
+        tasks.matching { it.name == "assembleDebugAndroidTest" }.configureEach {
+            dependsOn(copyAndroidTestUtilApks)
+        }
     }
 }

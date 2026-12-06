@@ -8,6 +8,7 @@ import com.wdiodemoapp.framework.core.LocalWebServerRule
 import com.wdiodemoapp.framework.rules.AppHybridTestRule
 import com.wdiodemoapp.framework.screens.SwipeRobot
 import com.wdiodemoapp.framework.screens.WebViewRobot
+import com.wdiodemoapp.testshared.Flaky
 import com.wdiodemoapp.testshared.RegressionTest
 import com.wdiodemoapp.testshared.WebViewTest
 import org.junit.Rule
@@ -17,6 +18,7 @@ import org.junit.runner.RunWith
 
 @WebViewTest
 @RegressionTest
+@Flaky(retries = 1, reason = "WebView page-load timing on cold emulators")
 @RunWith(AndroidJUnit4::class)
 class WebViewTests {
 

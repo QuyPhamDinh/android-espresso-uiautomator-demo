@@ -9,6 +9,7 @@ import com.wdiodemoapp.IdlingHooks
 import com.wdiodemoapp.MainActivity
 import com.wdiodemoapp.framework.core.IdlingResourceRule
 import com.wdiodemoapp.testshared.FailureArtifactsRule
+import com.wdiodemoapp.testshared.FlakeRule
 import com.wdiodemoapp.testshared.SystemActions
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
@@ -49,7 +50,8 @@ class AppHybridTestRule<A : Activity>(
     }
 
     private val chain: RuleChain = RuleChain
-        .outerRule(
+        .outerRule(FlakeRule())
+        .around(
             IdlingResourceRule(
                 IdlingHooks.navigationResource,
                 IdlingHooks.carouselResource,
