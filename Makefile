@@ -13,10 +13,8 @@ PREBUILT_APKS ?= false
 
 ifeq ($(shell test "$(NUM_SHARDS)" -gt 1 && echo yes),yes)
 SHARD_FLAGS := -Pandroid.testInstrumentationRunnerArguments.numShards=$(NUM_SHARDS) -Pandroid.testInstrumentationRunnerArguments.shardIndex=$(SHARD_INDEX)
-RUN_LIFECYCLE := $(shell test "$(SHARD_INDEX)" -eq 0 && echo yes || echo no)
 else
 SHARD_FLAGS :=
-RUN_LIFECYCLE := yes
 endif
 
 ifeq ($(PREBUILT_APKS),true)
@@ -26,14 +24,12 @@ CACHE_FLAGS :=
 endif
 
 APP_RUN := $(RUN_TESTS) $(GRADLE) :app:connectedDebugAndroidTest $(GRADLE_FLAGS) $(SHARD_FLAGS) $(CACHE_FLAGS)
-LIFECYCLE_RUN := $(RUN_TESTS) $(GRADLE) :lifecycle-androidTest:connectedDebugAndroidTest $(GRADLE_FLAGS) $(CACHE_FLAGS)
+LIFECYCLE_RUN := $(RUN_TESTS) $(GRADLE) :lifecycle-androidTest:connectedDebugAndroidTest $(GRADLE_FLAGS) $(SHARD_FLAGS) $(CACHE_FLAGS)
 
 test:
 	@app_status=0; lifecycle_status=0; \
 	$(APP_RUN) || app_status=$$?; \
-	if [ "$(RUN_LIFECYCLE)" = "yes" ]; then \
-		$(LIFECYCLE_RUN) || lifecycle_status=$$?; \
-	fi; \
+	$(LIFECYCLE_RUN) || lifecycle_status=$$?; \
 	if [ $$app_status -ne 0 ]; then exit $$app_status; fi; \
 	exit $$lifecycle_status
 
@@ -55,9 +51,7 @@ webview:
 lifecycle:
 	@app_status=0; lifecycle_status=0; \
 	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).LifecycleTest || app_status=$$?; \
-	if [ "$(RUN_LIFECYCLE)" = "yes" ]; then \
-		$(LIFECYCLE_RUN) || lifecycle_status=$$?; \
-	fi; \
+	$(LIFECYCLE_RUN) || lifecycle_status=$$?; \
 	if [ $$app_status -ne 0 ]; then exit $$app_status; fi; \
 	exit $$lifecycle_status
 
