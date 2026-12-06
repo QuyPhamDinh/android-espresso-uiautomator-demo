@@ -222,6 +222,33 @@ shell_quote() {
     printf "'%s'" "$(printf '%s' "$value" | sed "s/'/'\\\\''/g")"
 }
 
+# Read the timing JSON-lines file written by TimingRunListener.  The listener
+# writes to both the test package's private files dir and its external files
+# dir; `run-as` works on scoped-storage devices where `adb pull` from
+# Android/data is denied.
+read_timings() {
+    local destination=$1
+    local source
+    for source in \
+        "files/timings/timings.jsonl" \
+        "/sdcard/Android/data/$test_package/files/timings/timings.jsonl"; do
+        if "$adb_bin" -s "$serial" exec-out run-as "$test_package" cat "$source" \
+            >"$destination" 2>/dev/null && [[ -s "$destination" ]]; then
+            return 0
+        fi
+    done
+    rm -f "$destination"
+    "$adb_bin" -s "$serial" pull "$remote_timings" "$destination" >/dev/null 2>&1 || true
+    [[ -s "$destination" ]]
+}
+
+cleanup_timings() {
+    "$adb_bin" -s "$serial" shell run-as "$test_package" rm -rf files/timings \
+        >/dev/null 2>&1 || true
+    "$adb_bin" -s "$serial" shell rm -rf "/sdcard/Android/data/$test_package/files/timings" \
+        >/dev/null 2>&1 || true
+}
+
 install_apk "$app_apk"
 if [[ -n "$host_apk" ]]; then
     install_apk "$host_apk"
@@ -292,8 +319,7 @@ printf '  %s\n' "$test_package/$runner"
 
 remote_timings="/sdcard/Android/data/$test_package/files/timings/timings.jsonl"
 local_timings="$run_dir/$module/timings.jsonl"
-"$adb_bin" -s "$serial" shell rm -rf "/sdcard/Android/data/$test_package/files/timings" \
-    >/dev/null 2>&1 || true
+cleanup_timings
 
 started_epoch=$(python3 -c 'import time; print(time.time())')
 set +e
@@ -317,9 +343,8 @@ total_time=$(python3 -c "import time; print(max(0.0, time.time() - $started_epoc
 
 cat "$log"
 
-"$adb_bin" -s "$serial" pull "$remote_timings" "$local_timings" >/dev/null 2>&1 || true
-"$adb_bin" -s "$serial" shell rm -rf "/sdcard/Android/data/$test_package/files/timings" \
-    >/dev/null 2>&1 || true
+read_timings "$local_timings" || true
+cleanup_timings
 
 parser_status=0
 timing_args=(--total-time "$total_time")

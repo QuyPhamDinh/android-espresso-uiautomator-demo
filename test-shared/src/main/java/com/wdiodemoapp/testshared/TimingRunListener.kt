@@ -12,9 +12,10 @@ import org.junit.runner.notification.RunListener
  * AndroidJUnitRunner's raw `am instrument -r` output has no per-test timing, so
  * the direct-APK CI path installs this listener with
  * `-e listener com.wdiodemoapp.testshared.TimingRunListener`.  The file lives
- * under the *test* package's external files dir, which `clearPackageData` does
- * not touch (it clears the app under test), and is pulled by
- * `scripts/run-prebuilt-tests.sh` after the run.
+ * under the *test* package's files dir, which `clearPackageData` does not touch
+ * (it clears the app under test).  It is written to both internal and external
+ * storage so `scripts/run-prebuilt-tests.sh` can read it with `run-as` on
+ * devices where scoped storage blocks `adb pull` from `Android/data`.
  */
 class TimingRunListener : RunListener() {
 
@@ -32,17 +33,24 @@ class TimingRunListener : RunListener() {
     }
 
     private fun append(description: Description, seconds: Double) {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val root = instrumentation.context.getExternalFilesDir(null)
-            ?: instrumentation.context.filesDir
-        val dir = File(root, "timings")
-        if (!dir.isDirectory && !dir.mkdirs()) return
-
+        val context = InstrumentationRegistry.getInstrumentation().context
         val record = JSONObject()
             .put("classname", description.className ?: "")
             .put("name", description.methodName ?: description.displayName)
             .put("time", seconds)
-        File(dir, FILE_NAME).appendText(record.toString() + "\n")
+        val line = record.toString() + "\n"
+
+        // Internal storage is always available to `run-as`; external storage is
+        // kept as a fallback for devices where `adb pull` is permitted.
+        listOfNotNull(context.filesDir, context.getExternalFilesDir(null))
+            .distinct()
+            .forEach { root ->
+                runCatching {
+                    val dir = File(root, "timings")
+                    if (!dir.isDirectory && !dir.mkdirs()) return@runCatching
+                    File(dir, FILE_NAME).appendText(line)
+                }
+            }
     }
 
     private fun key(description: Description): String =

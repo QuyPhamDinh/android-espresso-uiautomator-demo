@@ -222,9 +222,7 @@ jobs:
             adb shell pm disable-user --user 0 com.android.vending >/dev/null 2>&1 || true
             adb shell wm size
             adb shell wm density
-            make "$TEST_SUITE" ANDROID_SERIAL="$ANDROID_SERIAL" PREBUILT_APKS=true \
-              NUM_SHARDS="$NUM_SHARDS" SHARD_INDEX="$SHARD_INDEX" \
-              SHARD_PLAN=build/shard-plan.json
+            make "$TEST_SUITE" ANDROID_SERIAL="$ANDROID_SERIAL" PREBUILT_APKS=true NUM_SHARDS="$NUM_SHARDS" SHARD_INDEX="$SHARD_INDEX" SHARD_PLAN=build/shard-plan.json
 
       - name: Publish test summary
         if: always()
