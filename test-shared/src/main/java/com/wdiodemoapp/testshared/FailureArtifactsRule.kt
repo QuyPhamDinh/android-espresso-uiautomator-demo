@@ -19,16 +19,14 @@ class FailureArtifactsRule : TestWatcher() {
     private var baselineLogLine: String? = null
 
     override fun starting(description: Description) {
+        // Record the last log line instead of clearing logcat: other listeners
+        // (for example TimingRunListener) write diagnostic lines that must
+        // survive across tests.
         baselineLogLine = runCatching {
-            device.executeShellCommand("logcat -c")
-            ""
-        }.getOrElse {
-            runCatching {
-                device.executeShellCommand("logcat -d -t 1")
-                    .lineSequence()
-                    .lastOrNull { line -> line.isNotBlank() && !line.startsWith("---------") }
-            }.getOrNull()
-        }
+            device.executeShellCommand("logcat -d -t 1")
+                .lineSequence()
+                .lastOrNull { line -> line.isNotBlank() && !line.startsWith("---------") }
+        }.getOrNull()
     }
 
     override fun failed(e: Throwable, description: Description) {

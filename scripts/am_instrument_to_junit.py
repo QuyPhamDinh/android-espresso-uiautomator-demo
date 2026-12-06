@@ -102,7 +102,11 @@ def load_timings(path: Path) -> dict[tuple[str, str], float]:
         try:
             record = json.loads(line)
             key = (str(record["classname"]), str(record["name"]))
-            timings[key] = max(0.0, float(record["time"]))
+            # The orchestrator also runs the listener during its test-collection
+            # pass, which reports near-zero durations.  Keep the largest value
+            # so the real execution wins.
+            value = max(0.0, float(record["time"]))
+            timings[key] = max(timings.get(key, 0.0), value)
         except (KeyError, TypeError, ValueError, json.JSONDecodeError):
             continue
     return timings
