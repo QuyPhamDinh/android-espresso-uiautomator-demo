@@ -80,6 +80,7 @@ def collect_rows(artifacts_root: Path) -> tuple[list[dict], int]:
                         "passed": 0,
                         "failed": 0,
                         "skipped": 0,
+                        "retried": 0,
                         "time": 0.0,
                         "failures": [],
                         "skipped_cases": [],
@@ -87,6 +88,7 @@ def collect_rows(artifacts_root: Path) -> tuple[list[dict], int]:
                 row["passed"] += suite["passed"]
                 row["failed"] += suite["failed"]
                 row["skipped"] += suite["skipped"]
+                row["retried"] += suite.get("retried", 0)
                 row["time"] += suite["time"]
                 row["failures"].extend(suite["failures"])
                 row["skipped_cases"].extend(suite["skipped_cases"])
@@ -106,6 +108,7 @@ def render_markdown(rows: list[dict], artifact_count: int) -> str:
     total_passed = sum(row["passed"] for row in rows)
     total_failed = sum(row["failed"] for row in rows)
     total_skipped = sum(row["skipped"] for row in rows)
+    total_retried = sum(row["retried"] for row in rows)
     total_tests = total_passed + total_failed + total_skipped
     total_time = sum(row["time"] for row in rows)
     status = "PASS" if total_failed == 0 else "FAIL"
@@ -115,7 +118,8 @@ def render_markdown(rows: list[dict], artifact_count: int) -> str:
         "",
         f"**Status:** {status} | **Total:** {total_tests} | "
         f"**Passed:** {total_passed} | **Failed:** {total_failed} | "
-        f"**Skipped:** {total_skipped} | **Test time:** {total_time:.1f}s | "
+        f"**Skipped:** {total_skipped} | **Retried:** {total_retried} | "
+        f"**Test time:** {total_time:.1f}s | "
         f"**Shards:** {artifact_count}",
         "",
     ]
@@ -125,12 +129,13 @@ def render_markdown(rows: list[dict], artifact_count: int) -> str:
         lines.append("")
         return "\n".join(lines)
 
-    lines.append("| API / Shard | Module | Test Class | Passed | Failed | Skipped | Time |")
-    lines.append("| :--- | :--- | :--- | ---: | ---: | ---: | ---: |")
+    lines.append("| API / Shard | Module | Test Class | Passed | Failed | Skipped | Retried | Time |")
+    lines.append("| :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: |")
     for row in rows:
         lines.append(
             f"| {row['artifact']} | `{row['module']}` | `{row['suite']}` | "
-            f"{row['passed']} | {row['failed']} | {row['skipped']} | {row['time']:.1f}s |"
+            f"{row['passed']} | {row['failed']} | {row['skipped']} | "
+            f"{row['retried']} | {row['time']:.1f}s |"
         )
     lines.append("")
 

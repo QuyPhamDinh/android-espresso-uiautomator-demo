@@ -107,12 +107,15 @@ android-espresso-uiautomator-demo/
 │       ├── SystemActions.kt                        # Home/Recents, deep links, ps, am kill, am force-stop
 │       ├── Waiters.kt                              # waitUntil / waitUntilNoThrow polling helpers
 │       ├── TestAnnotations.kt                      # @SmokeTest, @RegressionTest, @AccessibilityTest, @LifecycleTest, @WebViewTest
-│       ├── TestConfig.kt                           # Package/scheme overrides, timeouts, test credentials
+│       ├── TestConfig.kt                           # Package/scheme overrides, timeouts, flake/quarantine flags
+│       ├── TestData.kt                             # TestUser builder and shared fixture defaults
+│       ├── FlakeRules.kt                           # @Flaky retries and @Quarantined skips
+│       ├── TimingRunListener.kt                    # Per-test durations for the direct-APK CI path
 │       ├── FailureArtifactsRule.kt                 # Screenshot + hierarchy XML + logcat on failure
 │       └── FontScaleRule.kt                        # System font_scale override + restore
 │
 ├── app/
-│   ├── build.gradle.kts                            # App + androidTest deps, Orchestrator opt-in
+│   ├── build.gradle.kts                            # App + androidTest deps, Orchestrator opt-in, util APK copy
 │   └── src/
 │       ├── main/
 │       │   ├── AndroidManifest.xml                 # INTERNET, USE_BIOMETRIC, wdio:// intent filter
@@ -157,7 +160,12 @@ android-espresso-uiautomator-demo/
 │       └── ProcessLifecycleTests.kt                # 2 tests: am kill + am force-stop
 │
 ├── scripts/
-│   ├── run-device-tests.sh                         # Serial selection, result/artifact collection, font_scale restore
+│   ├── run-device-tests.sh                         # Gradle wrapper: serial selection, result/artifact collection, font_scale restore
+│   ├── run-prebuilt-tests.sh                       # PREBUILT_APKS=true: adb install + am instrument (no Gradle)
+│   ├── am_instrument_to_junit.py                   # Raw am instrument output -> JUnit XML
+│   ├── list-test-classes.py                        # Current test classes from the test APK dex
+│   ├── shard_plan.py                               # Historical JUnit durations -> duration-balanced shard plan
+│   ├── update-shard-history.py                     # Persist this run's XML into the shard-timing cache
 │   ├── junit_results.py                            # Shared JUnit XML parsing for both CI summaries
 │   ├── write-github-summary.py                     # JUnit XML -> per-shard step summary
 │   └── merge-test-reports.py                       # Per-shard artifacts -> one combined step summary
@@ -197,7 +205,9 @@ The framework is layered so that a locator, string, or screen action is defined 
 | `SystemActions.kt` | OS-level actions: `activateApp`, `openDeepLink`, `sendToBackground`, `openRecents`, `mainProcessId`, `forceStop`, `killBackgroundProcess`, `awaitWindowVisible/Gone` |
 | `Waiters.kt` | `waitUntil(condition)` and `waitUntilNoThrow(block)` with configurable timeout/poll and assertion messages |
 | `TestAnnotations.kt` | Suite tags consumed by `-Pandroid.testInstrumentationRunnerArguments.annotation=...` |
-| `TestConfig.kt` | `targetPackage` / `deepLinkScheme` instrumentation overrides; 10s UI, 11s dialog, 12s process-kill timeouts; `TEST_EMAIL` / `TEST_PASSWORD` |
+| `TestConfig.kt` | `targetPackage` / `deepLinkScheme` instrumentation overrides; 10s UI, 11s dialog, 12s process-kill timeouts; `includeQuarantined` / `flakeRetries` flags |
+| `TestData.kt` | `TestUser` builder with shared defaults (`TestData.user { ... }`) instead of per-test credential literals |
+| `FlakeRules.kt` | `@Flaky(retries = …)` retries and `@Quarantined` skips (skipped unless `includeQuarantined=true`) |
 | `FailureArtifactsRule.kt` | On failure: screenshot, UIAutomator hierarchy dump, scoped logcat tail |
 | `FontScaleRule.kt` | Applies `settings put system font_scale`, waits for resources to reflect it, restores the original value |
 
@@ -244,6 +254,20 @@ Robots are objects (`FormsRobot`, `SwipeRobot`, …) backed by instantiable `Esp
 | `@DragTest` | Feature | Drag-and-drop puzzle | `DragAndDropTests` |
 
 Suite annotations select *how deep* a run is; feature annotations select *what area* is exercised. They are stackable, so one test can appear in multiple runs: `WarmResumeTests` is `@FormsTest @LifecycleTest`, and `WebViewTests` is `@WebViewTest @RegressionTest`. Method-level tags let a single class participate in multiple suites (as `FormsInteractionTests` does).
+
+### 6. Flake handling
+
+`FlakeRule` is the outermost rule in `AppHybridTestRule` and in `ProcessLifecycleTests`, so both modules support:
+
+| Annotation / flag | Behaviour |
+| :--- | :--- |
+| `@Flaky(retries = 1, reason = "…")` | Re-runs the full rule chain (setup, test, teardown) after a failure; the last failure is still reported. `WebViewTests` uses one retry for cold-emulator page loads. Retries relaunch the activity but do **not** clear app data, so state left by a failed attempt is visible to the retry. |
+| `@Quarantined(reason = "…")` | Skips the test via `Assume`, so CI stays green while the test is tracked. Pass `-Pandroid.testInstrumentationRunnerArguments.includeQuarantined=true` to run it locally. |
+| `-Pandroid.testInstrumentationRunnerArguments.flakeRetries=N` | Overrides the annotation retry count for the run (useful when reproducing a flake). |
+
+Retries never swallow `AssumptionViolatedException`; quarantined/skipped tests stay skipped.
+
+`FlakeRule` logs each retry under the `FlakeRule` logcat tag. The prebuilt runner captures those lines into `retries.log`, and `scripts/am_instrument_to_junit.py` adds a `system-out` note (`Retried N time(s) before this result`) to the JUnit XML, so a retried test is visible in the merged report instead of looking like a first-attempt pass. The merged Markdown summary also shows a `Retried` column. Failure artifacts from earlier attempts are kept under `attempt-2`, `attempt-3`, … so a later failure cannot overwrite the original evidence.
 
 ---
 
@@ -305,7 +329,7 @@ All commands run from `android-espresso-uiautomator-demo/`.
 
 ### Make targets
 
-`make` is the recommended local and CI entry point. Every target wraps `scripts/run-device-tests.sh`, which selects the device, runs Gradle, collects reports/artifacts, and restores the system font scale.
+`make` is the recommended local and CI entry point. With `PREBUILT_APKS=false`, every target wraps `scripts/run-device-tests.sh`, which selects the device, runs Gradle, collects reports/artifacts, and restores the system font scale. With `PREBUILT_APKS=true` it wraps `scripts/run-prebuilt-tests.sh`, which installs the APKs with `adb` and runs `am instrument` directly.
 
 | Target | Runs |
 | :--- | :--- |
@@ -327,11 +351,35 @@ All commands run from `android-espresso-uiautomator-demo/`.
 | `ANDROID_SERIAL` | auto-detect | Target a specific device (`make test ANDROID_SERIAL=emulator-5554`) |
 | `NUM_SHARDS` | `1` | Split `:app` tests across N instrumentation shards |
 | `SHARD_INDEX` | `0` | Which shard this invocation runs |
-| `PREBUILT_APKS` | `false` | Reuse APKs/cache (`--build-cache`) instead of rebuilding |
-| `GRADLE_FLAGS` | `-PuseTestOrchestrator=true` | Override Gradle flags |
+| `SHARD_PLAN` | `build/shard-plan.json` | Duration-balanced class plan; falls back to count-based sharding when absent |
+| `SHARD_HISTORY` | `build/shard-history` | Historical JUnit XML used by `make shard-plan` |
+| `SHARD_CLASSES_FILE` | `app/build/outputs/test-classes.txt` | Current test-class list so newly added classes are always scheduled |
+| `SHARD_API_LEVEL` | empty | Filter history to one API level when generating a plan; falls back to untagged local results if the cache has no `api-<level>-` paths |
+| `PREBUILT_APKS` | `false` | `true` installs prebuilt APKs with `adb` and runs `am instrument`; no Gradle build cache is required |
+| `GRADLE_FLAGS` | `-PuseTestOrchestrator=true` | Override Gradle flags (also parsed by the prebuilt runner) |
 | `GRADLE` | `./gradlew` | Gradle executable |
 
-Sharding uses `-Pandroid.testInstrumentationRunnerArguments.numShards` / `shardIndex`. When `NUM_SHARDS > 1`, the lifecycle suite runs **only on shard 0**, because it mutates the target app process.
+#### Sharding
+
+`AndroidJUnitRunner`'s `numShards` / `shardIndex` arguments split tests by **count**, not duration. When a shard plan is available, the Makefile passes a comma-separated `class` filter per shard instead, so heavy classes such as `DragAndDropTests`, `WebViewTests`, and `FormsFontScaleTests` do not clump together. Without a plan (or when a shard has no classes) it falls back to count-based sharding. A plan is only applied when it was generated for the current `NUM_SHARDS`, and it is never combined with an annotation filter (`make smoke`, `regression`, …): `-e class` and `-e annotation` intersect, so filtered runs always use count-based sharding.
+
+The planner reads the current class list from `scripts/list-test-classes.py`, which scans the test APK's dex files for `@Test`/`@RunWith` annotations and concrete (non-abstract) classes. That keeps abstract base classes and helpers out of the plan while still scheduling newly added test classes with the median historical duration.
+
+```bash
+# Generate build/shard-plan.json from previous JUnit XML results
+make shard-plan NUM_SHARDS=4 SHARD_API_LEVEL=36
+
+# Run one shard with the plan
+make app NUM_SHARDS=4 SHARD_INDEX=2
+```
+
+`:lifecycle-androidTest` runs **only on shard 0**, because it mutates the target app process; shards 1..N skip that module instead of paying emulator/install overhead for zero tests. `:app` tests are sharded on every shard.
+
+With `PREBUILT_APKS=true`, `scripts/run-prebuilt-tests.sh` installs the app, test, and (for lifecycle) host APKs with `adb install`, optionally installs the AndroidX Test Orchestrator/test-services APKs copied by the build job, and runs `am instrument -w -r`. When orchestration is enabled it launches `androidx.test.orchestrator/.AndroidTestOrchestrator` through the test-services shell executor and passes `-e targetInstrumentation` plus `-e clearPackageData true`, matching the AndroidX command-line flow. It converts the raw output to JUnit XML with `scripts/am_instrument_to_junit.py`, so the reports and shard history work unchanged. This mode expects the APKs from [Test APK outputs](#gradle) to exist; run the assemble command first.
+
+Because raw `am instrument` output has no per-test timing, the runner passes `-e listener com.wdiodemoapp.testshared.TimingRunListener`; the listener logs one JSON line per test under the `TimingRunListener` logcat tag, and the runner captures that tag into `timings.jsonl` so the JUnit XML keeps real durations. Logcat is used because the instrumentation runs in the app-under-test process, where the test package's files dir is not writable and Orchestrator's `clearPackageData` removes the app's files after each test. If the listener could not load, the runner falls back to splitting the measured wall-clock time across the reported tests. The runner raises the logcat buffer to 64 MB (falling back to 16 MB when the device rejects it) and reads only `-b main`, which keeps timing/retry lines for a normal shard; a very large or extremely noisy shard can still wrap the buffer, in which case the fallback timing split is used.
+
+The shard-timing cache is updated only by full-suite runs (`make test` / the `test` dispatch suite); filtered runs, including the app-only dispatch suite, never overwrite it with a subset. When the shard count changes, `scripts/update-shard-history.py` prunes shard directories for the API levels present in the current run, and it leaves an API level untouched when one of its shard artifacts is missing, so a partially failed run cannot corrupt the next plan.
 
 `scripts/run-device-tests.sh` also:
 
@@ -358,15 +406,16 @@ bash scripts/run-device-tests.sh --serial emulator-5554 \
 
 [`.github/workflows/android-tests.yml`](.github/workflows/android-tests.yml) has three jobs:
 
-1. **`build-apks`** — assembles the app, app-test, lifecycle-host, and lifecycle-test APKs on `ubuntu-24.04`, uploads them plus the Gradle build cache as the `prebuilt-apks` artifact.
-2. **`android-tests`** — restores the build cache, boots an emulator matrix, runs `make "$TEST_SUITE"` with `PREBUILT_APKS=true`, publishes a per-shard step summary, and uploads results.
-3. **`test-report`** — downloads every `android-espresso-results-*` artifact, merges the JUnit XML into one summary with `scripts/merge-test-reports.py`, and fails if the build or any shard failed. This job is the stable `Test report` status check.
+1. **`build-apks`** — assembles the app, app-test, lifecycle-host, and lifecycle-test APKs on `ubuntu-24.04`, plus the Orchestrator/test-services APKs and test-class lists, and uploads **only those outputs** as the `prebuilt-apks` artifact. The Gradle build cache is no longer an artifact.
+2. **`android-tests`** — restores the shard-timing history, generates a duration-balanced plan, boots an emulator matrix, runs `make "$TEST_SUITE"` with `PREBUILT_APKS=true` (adb install + `am instrument`, no Gradle), publishes a per-shard step summary, and uploads results.
+3. **`test-report`** — downloads every `android-espresso-results-*` artifact, merges the JUnit XML into one summary with `scripts/merge-test-reports.py`, updates the shard-timing cache for the next run, and fails if the build or any shard failed. This job is the stable `Test report` status check.
 
 | Setting | Value |
 | :--- | :--- |
 | Emulator | `google_apis` x86_64, Pixel 2, 4096 MB |
 | API matrix | `[36]` on PR/push; `[30,34,36]` on `main`; selectable via `workflow_dispatch` |
-| Shards | 2 by default; selectable 1/2/4 via `workflow_dispatch`; both `:app` and `:lifecycle-androidTest` are sharded by the runner |
+| Shards | 2 by default; selectable 1/2/4 via `workflow_dispatch`; `:app` is sharded by duration, `:lifecycle-androidTest` runs only on shard 0 |
+| Shard history | `actions/cache` stores the latest JUnit XML per API/shard; full-suite runs update it and prune stale shard directories, filtered runs leave it untouched; `scripts/shard_plan.py` builds the next plan from it |
 | AVD snapshot | Cached per API level (API 30 always cold-boots) and saved on `main` shard 0 |
 | Timeouts | 15 min build, 30 min tests, 10 min report |
 | Concurrency | Cancels superseded runs per ref |
@@ -377,7 +426,7 @@ Manual runs accept three inputs: `suite` (`test`, `app`, `smoke`, `regression`, 
 
 ## Reports & Failure Artifacts
 
-Every run through `scripts/run-device-tests.sh` creates a timestamped directory:
+Both `scripts/run-device-tests.sh` (Gradle) and `scripts/run-prebuilt-tests.sh` (`PREBUILT_APKS=true`) create a timestamped directory with the same XML/artifact layout. The prebuilt runner has no AGP `html/` report; it writes `xml/` and `devices/` directly.
 
 ```text
 build/device-test-results/<UTC-timestamp>-<random>/
@@ -392,7 +441,8 @@ build/device-test-results/<UTC-timestamp>-<random>/
 ```
 
 On failure, `FailureArtifactsRule` writes into
-`failures/<artifactRunId>/<testClass>/<testMethod>/`:
+`failures/<artifactRunId>/<testClass>/<testMethod>/` (a retried failure adds
+`/attempt-<n>` so earlier attempts are preserved):
 
 | File | Contents |
 | :--- | :--- |
@@ -576,7 +626,7 @@ import com.wdiodemoapp.framework.rules.AppHybridTestRule
 import com.wdiodemoapp.framework.screens.LoginRobot
 import com.wdiodemoapp.testshared.LoginTest
 import com.wdiodemoapp.testshared.RegressionTest
-import com.wdiodemoapp.testshared.TestConfig
+import com.wdiodemoapp.testshared.TestData
 import com.wdiodemoapp.uiresources.R as UiR
 import org.junit.Rule
 import org.junit.Test
@@ -595,29 +645,32 @@ class LoginValidationTests {
 
     @Test
     fun invalidEmailShowsInlineError() {
+        val user = TestData.user()
         LoginRobot.open()
             .enterEmail("not-an-email")
-            .enterPassword(TestConfig.TEST_PASSWORD)
+            .enterPassword(user.password)
             .tapLogin()
             .assertEmailError(str(UiR.string.error_invalid_email))
     }
 
     @Test
     fun tooShortPasswordShowsInlineError() {
+        val user = TestData.shortPasswordUser()
         LoginRobot.open()
-            .enterEmail(TestConfig.TEST_EMAIL)
-            .enterPassword("short")
+            .enterEmail(user.email)
+            .enterPassword(user.password)
             .tapLogin()
             .assertPasswordError(str(UiR.string.error_invalid_password))
     }
 
     @Test
     fun mismatchedPasswordsShowRepeatError() {
+        val user = TestData.mismatchedPasswordsUser()
         LoginRobot.open()
             .switchToSignUp()
-            .enterEmail(TestConfig.TEST_EMAIL)
-            .enterPassword(TestConfig.TEST_PASSWORD)
-            .enterRepeatPassword("Different123!")
+            .enterEmail(user.email)
+            .enterPassword(user.password)
+            .enterRepeatPassword(user.repeatPassword)
             .tapSignUp()
             .assertRepeatPasswordError(str(UiR.string.error_password_mismatch))
     }
@@ -801,7 +854,7 @@ All identifiers below are also defined in `:ui-identifiers`; prefer the constant
     - Login alert: title `"Success"`, message `"You are logged in!"`, button `"OK"`.
     - Sign Up alert: title `"Signed Up!"`, message `"You successfully signed up!"`, button `"OK"`.
   - `BiometricPrompt` title `"Login with Fingerprint"`, negative button `"Cancel"`; keeps the prompt open on non-matching fingerprints and shows the `"Success"` alert on match.
-- **Test note:** login/signup tests use `TestConfig.TEST_EMAIL` / `TEST_PASSWORD`; the biometric path is manual.
+- **Test note:** login/signup tests use `TestData.user()` (or a builder override); the biometric path is manual.
 
 ### 4. Forms (`FormsFragment`)
 

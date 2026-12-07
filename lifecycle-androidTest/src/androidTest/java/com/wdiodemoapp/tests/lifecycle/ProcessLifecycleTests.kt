@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.wdiodemoapp.testshared.FailureArtifactsRule
+import com.wdiodemoapp.testshared.FlakeRule
 import com.wdiodemoapp.testshared.FormsScreen
 import com.wdiodemoapp.testshared.LifecycleTest
 import com.wdiodemoapp.testshared.SystemActions
@@ -11,6 +12,7 @@ import com.wdiodemoapp.testshared.UiAutomatorFormsRobot
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
 /**
@@ -23,7 +25,9 @@ import org.junit.runner.RunWith
 class ProcessLifecycleTests {
 
     @get:Rule
-    val artifacts = FailureArtifactsRule()
+    val rules: RuleChain = RuleChain
+        .outerRule(FlakeRule())
+        .around(FailureArtifactsRule())
 
     private lateinit var system: SystemActions
     private lateinit var forms: FormsScreen

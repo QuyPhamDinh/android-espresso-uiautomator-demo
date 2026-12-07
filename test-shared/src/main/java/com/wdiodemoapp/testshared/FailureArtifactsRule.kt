@@ -19,16 +19,14 @@ class FailureArtifactsRule : TestWatcher() {
     private var baselineLogLine: String? = null
 
     override fun starting(description: Description) {
+        // Record the last log line instead of clearing logcat: other listeners
+        // (for example TimingRunListener) write diagnostic lines that must
+        // survive across tests.
         baselineLogLine = runCatching {
-            device.executeShellCommand("logcat -c")
-            ""
-        }.getOrElse {
-            runCatching {
-                device.executeShellCommand("logcat -d -t 1")
-                    .lineSequence()
-                    .lastOrNull { line -> line.isNotBlank() && !line.startsWith("---------") }
-            }.getOrNull()
-        }
+            device.executeShellCommand("logcat -d -t 1")
+                .lineSequence()
+                .lastOrNull { line -> line.isNotBlank() && !line.startsWith("---------") }
+        }.getOrNull()
     }
 
     override fun failed(e: Throwable, description: Description) {
@@ -40,7 +38,14 @@ class FailureArtifactsRule : TestWatcher() {
                 ?: context.filesDir
             val targetDir = File(
                 root,
-                "failures/$runId/${description.className}/${description.methodName}",
+                buildString {
+                    append("failures/$runId/${description.className}/${description.methodName}")
+                    // Keep earlier attempts instead of overwriting them when a
+                    // retry also fails.
+                    if (RetryTracker.attempt > 0) {
+                        append("/attempt-${RetryTracker.attempt + 1}")
+                    }
+                },
             )
             if (!targetDir.isDirectory && !targetDir.mkdirs()) return
 
