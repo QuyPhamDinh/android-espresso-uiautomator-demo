@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wdiodemoapp.MainActivity
 import com.wdiodemoapp.framework.core.LocalWebServerRule
 import com.wdiodemoapp.framework.rules.AppHybridTestRule
+import com.wdiodemoapp.framework.screens.DocSearchRobot
 import com.wdiodemoapp.framework.screens.SwipeRobot
 import com.wdiodemoapp.framework.screens.WebViewRobot
 import com.wdiodemoapp.testshared.Flaky
@@ -41,22 +42,22 @@ class WebViewTests {
     @Test
     fun webViewSearchOpensUrlDocumentation() {
         WebViewRobot.open()
-            .openDocSearch()
-            .typeDocSearchQuery("url")
-            .clickCss("#docsearch-hits0-item-0 a")
-            .assertHeadingContains("header h1", "url")
+        DocSearchRobot.openSearch()
+            .typeQuery("url")
+            .openHit(0)
+            .assertDocumentHeading("url")
     }
 
     @Test
     fun switchesCleanlyBetweenWebViewNativeAndWebView() {
         WebViewRobot.open()
-            .openDocSearch()
+        DocSearchRobot.openSearch()
 
         SwipeRobot.open()
 
         WebViewRobot.open()
-            .typeDocSearchQuery("OCR Testing")
-            .clickCss(".DocSearch-Hit a[href*=\"/docs/ocr-testing/ocr-testing\"]")
-            .assertHeadingContains("header h1", "OCR Testing")
+        DocSearchRobot.typeQuery("OCR Testing")
+            .openDocument("/docs/ocr-testing/ocr-testing")
+            .assertDocumentHeading("OCR Testing")
     }
 }

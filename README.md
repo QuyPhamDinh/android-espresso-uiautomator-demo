@@ -102,8 +102,8 @@ android-espresso-uiautomator-demo/
 ├── test-shared/                                    # Driver-agnostic test core (JUnit + UIAutomator)
 │   ├── build.gradle.kts                            # api-exposes :ui-identifiers, :ui-resources, JUnit, runner, rules, uiautomator
 │   └── src/main/java/com/wdiodemoapp/testshared/
-│       ├── ScreenContracts.kt                      # NavigationScreen + FormsScreen interfaces
-│       ├── UiAutomatorRobots.kt                    # Out-of-process implementations of those contracts
+│       ├── ScreenContracts.kt                      # Navigation/Home/Login/Forms/Swipe/Drag/WebView/Alert interfaces
+│       ├── UiAutomatorRobots.kt                    # Out-of-process implementations of all eight contracts
 │       ├── SystemActions.kt                        # Home/Recents, deep links, ps, am kill, am force-stop
 │       ├── Waiters.kt                              # waitUntil / waitUntilNoThrow polling helpers
 │       ├── TestAnnotations.kt                      # @SmokeTest, @RegressionTest, @AccessibilityTest, @LifecycleTest, @WebViewTest
@@ -139,10 +139,11 @@ android-espresso-uiautomator-demo/
 │           │   │   ├── CustomMatchers.kt           # Touch-target and accessible-name assertions
 │           │   │   └── LocalWebServerRule.kt       # Deterministic in-process WebView fixture
 │           │   ├── rules/AppHybridTestRule.kt      # ActivityScenario + SystemActions + FailureArtifactsRule
-│           │   └── screens/                        # 8 Espresso Screen Robots
+│           │   └── screens/                        # 8 Espresso Screen Robots + DocSearch helper
 │           │       ├── NavigationRobot.kt / AlertRobot.kt / HomeRobot.kt
 │           │       ├── LoginRobot.kt / FormsRobot.kt / SwipeRobot.kt
-│           │       └── DragRobot.kt / WebViewRobot.kt
+│           │       ├── DragRobot.kt / WebViewRobot.kt
+│           │       └── DocSearchRobot.kt           # Site-specific WebView flow
 │           └── tests/                              # 10 test classes / 23 tests
 │               ├── navigation/ (TabBarNavigationTests, DeepLinkNavigationTests)
 │               ├── auth/ (LoginAndSignupTests)
@@ -160,7 +161,7 @@ android-espresso-uiautomator-demo/
 │       └── ProcessLifecycleTests.kt                # 2 tests: am kill + am force-stop
 │
 ├── scripts/
-│   ├── run-device-tests.sh                         # Gradle wrapper: serial selection, result/artifact collection, font_scale restore
+│   ├── run-device-tests.sh                         # Gradle wrapper: serial/module selection, artifacts, font_scale restore
 │   ├── run-prebuilt-tests.sh                       # PREBUILT_APKS=true: adb install + am instrument (no Gradle)
 │   ├── am_instrument_to_junit.py                   # Raw am instrument output -> JUnit XML
 │   ├── list-test-classes.py                        # Current test classes from the test APK dex
@@ -200,8 +201,8 @@ The framework is layered so that a locator, string, or screen action is defined 
 
 | File | Responsibility |
 | :--- | :--- |
-| `ScreenContracts.kt` | `NavigationScreen` and `FormsScreen` interfaces — the driver-agnostic API a test can use |
-| `UiAutomatorRobots.kt` | `UiAutomatorNavigationRobot` / `UiAutomatorFormsRobot` implement those contracts using `UiDevice` + `By.desc(...)` |
+| `ScreenContracts.kt` | `NavigationScreen`, `HomeScreen`, `LoginScreen`, `FormsScreen`, `SwipeScreen`, `DragScreen`, `WebViewScreen`, and `AlertScreen` interfaces — the driver-agnostic API a test can use |
+| `UiAutomatorRobots.kt` | One `UiAutomator<Screen>Robot` per contract, all driven by `UiDevice` + `By.desc(...)` / `By.text(...)` |
 | `SystemActions.kt` | OS-level actions: `activateApp`, `openDeepLink`, `sendToBackground`, `openRecents`, `mainProcessId`, `forceStop`, `killBackgroundProcess`, `awaitWindowVisible/Gone` |
 | `Waiters.kt` | `waitUntil(condition)` and `waitUntilNoThrow(block)` with configurable timeout/poll and assertion messages |
 | `TestAnnotations.kt` | Suite tags consumed by `-Pandroid.testInstrumentationRunnerArguments.annotation=...` |
@@ -215,14 +216,15 @@ The framework is layered so that a locator, string, or screen action is defined 
 
 | Component | Responsibility |
 | :--- | :--- |
-| `AppHybridTestRule` | Launches an `ActivityScenario` (default `MainActivity`), exposes `device`, `system`, `scenario`, and `recreateCurrentActivity()`; auto-registers every `IdlingHooks` resource and chains `FailureArtifactsRule` |
+| `AppHybridTestRule` | Launches an `ActivityScenario` (default `MainActivity`), exposes `device`, `system`, `scenario`, and `recreateCurrentActivity()`; accepts `idlingResources: List<IdlingResource>` (defaults to every `IdlingHooks` resource; pass `emptyList()` to disable) and chains `FlakeRule` + `FailureArtifactsRule` |
 | `IdlingResourceRule` | Registers/unregisters `CountingIdlingResource`s; `AppHybridTestRule` uses it to auto-wire the app's idling resources |
-| `IdlingHooks` (app) | `TabNavigation`, `WebViewPageLoad`, and `CarouselScroll` idling resources so tests never `Thread.sleep`; `MainActivity` toggles the navigation one around fragment commits |
-| `EspressoActions` | `onDesc`, `tapDesc`, `scrollIfNeededAndTap`, `ensureVisible`, `replaceTextAndCloseKeyboard`, `assertDisplayed`; auto-scrolls within `ScrollView`/`NestedScrollView` |
-| `GestureActions` | `dragAndDrop(sourceDesc, targetDesc, steps)` — reads view centers with Espresso, performs a pixel-accurate UIAutomator drag |
+| `IdlingHooks` (app) | `TabNavigation`, `WebViewPageLoad`, and `CarouselScroll` idling resources, exposed individually and as `allResources`, so tests never `Thread.sleep`; `MainActivity` toggles the navigation one around fragment commits |
+| `EspressoActions` | `onDesc`, `tapDesc`, `scrollIfNeededAndTap`, `ensureVisible`, `replaceTextAndCloseKeyboard`, `assertDisplayed`; every action has a `Matcher<View>` overload and auto-scrolls within `ScrollView`, `NestedScrollView`, or `RecyclerView` |
+| `GestureActions` | Instantiable with an injected `UiDevice`; `dragAndDrop(sourceDesc, targetDesc, steps)` reads view centers with Espresso and performs a pixel-accurate UIAutomator drag |
 | `CustomMatchers` | `hasMinimumTouchTargetDp(47.5f)` and `clickableControlsHaveAccessibleNames()` accessibility assertions |
-| `LocalWebServerRule` | In-process `ServerSocket` HTTP server on `127.0.0.1` serving the DocSearch fixture (see [Determinism](#determinism--isolation)) |
-| Screen Robots | Fluent, intention-revealing actions/assertions per screen; Espresso robots implement the same `NavigationScreen`/`FormsScreen` contracts as the UIAutomator robots |
+| `LocalWebServerRule` | In-process `ServerSocket` HTTP server on `127.0.0.1`; accepts a `routes: Map<String, HttpResponse>` and defaults to the DocSearch fixture (see [Determinism](#determinism--isolation)) |
+| Screen Robots | Fluent, intention-revealing actions/assertions per screen; every Espresso robot is an instantiable `Espresso<Screen>Robot` class implementing the matching driver-agnostic contract, with a singleton `object` entry point |
+| `DocSearchRobot` | Site-specific DocSearch actions built on the generic `EspressoWebViewRobot` primitives |
 
 ### 4. Robot pattern
 
@@ -236,7 +238,20 @@ FormsRobot.open()
     .assertSwitchChecked(true)
 ```
 
-Robots are objects (`FormsRobot`, `SwipeRobot`, …) backed by instantiable `EspressoFormsRobot` / `EspressoNavigationRobot` classes, which implement the driver-agnostic contracts. The out-of-process lifecycle module reuses `UiAutomatorFormsRobot` against the same contract.
+All eight screens expose a driver-agnostic contract. Each Espresso robot follows the `EspressoFormsRobot` + `FormsRobot` pattern: an open `Espresso<Screen>Robot` class with injectable collaborators (`NavigationScreen`, `GestureActions`, or a WebView `Matcher<View>`), plus a singleton `object` entry point for concise tests. The same contracts have out-of-process `UiAutomator<Screen>Robot` implementations, so the lifecycle module can reuse them. For example:
+
+```kotlin
+val navigation = EspressoNavigationRobot()
+val forms = EspressoFormsRobot(navigation)
+
+forms.open()
+    .enterText("Hello")
+    .setSwitch(true)
+```
+
+The singleton form stays convenient for tests that do not need custom collaborators.
+
+`WebViewRobot` exposes generic WebView/DOM primitives scoped to an injected matcher, while `DocSearchRobot` owns the site-specific search flow.
 
 ### 5. Test annotations
 
@@ -349,6 +364,7 @@ All commands run from `android-espresso-uiautomator-demo/`.
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
 | `ANDROID_SERIAL` | auto-detect | Target a specific device (`make test ANDROID_SERIAL=emulator-5554`) |
+| `TEST_MODULES` | auto-detect | Restrict artifact collection to comma-separated modules (`make test TEST_MODULES=app`) |
 | `NUM_SHARDS` | `1` | Split `:app` tests across N instrumentation shards |
 | `SHARD_INDEX` | `0` | Which shard this invocation runs |
 | `SHARD_PLAN` | `build/shard-plan.json` | Duration-balanced class plan; falls back to count-based sharding when absent |
@@ -384,6 +400,7 @@ The shard-timing cache is updated only by full-suite runs (`make test` / the `te
 `scripts/run-device-tests.sh` also:
 
 - Reads `ANDROID_SERIAL` or a `--serial <id>` prefix argument.
+- Accepts `--modules app,lifecycle-androidTest` (or `TEST_MODULES`) to override module discovery; otherwise it derives module names from Gradle task flags such as `:app:connectedDebugAndroidTest`, falling back to modules declared in `settings.gradle.kts` that contain `src/androidTest`.
 - Snapshots `settings get system font_scale` for every connected device and restores it via an `EXIT` trap, so a crashed test run cannot leave the device at 2.0×.
 - Passes `artifactRunId` and `-Pandroid.enableAdditionalTestOutput=true` so failure artifacts land in a deterministic directory.
 
@@ -458,11 +475,13 @@ On failure, `FailureArtifactsRule` writes into
 
 ### WebView tests do not use the network
 
-`LocalWebServerRule` starts an in-process HTTP server on `127.0.0.1` with a random port and serves an ES5-compatible WebdriverIO DocSearch fixture:
+`LocalWebServerRule` starts an in-process HTTP server on `127.0.0.1` with a random port. It defaults to an ES5-compatible WebdriverIO DocSearch fixture:
 
 - `/` — search page with `.DocSearch`, `.DocSearch-Input`, `.DocSearch-Hit`
 - `/docs/api/browser/url`
 - `/docs/ocr-testing/ocr-testing`
+
+Pass `routes = mapOf("/" to HttpResponse(body = "..."))` to serve any other fixture; query strings are stripped before route lookup and unknown paths return `404`.
 
 `WebViewTests` injects the server URL through `MainActivity.EXTRA_WEBVIEW_URL`:
 
@@ -485,7 +504,7 @@ The fixture is deliberately ES5-only so Chromium 83 on API 30 and modern WebView
 - `WebViewPageLoad` — incremented while the WebView reports loading
 - `CarouselScroll` — incremented while `ViewPager2` is settling
 
-`AppHybridTestRule` registers all three through `IdlingResourceRule`, so individual tests no longer manage them. `MainActivity` toggles `TabNavigation` around `commitAllowingStateLoss`, and `SwipeRobot` additionally waits for `ViewPager2.SCROLL_STATE_IDLE` and calls `onIdle()` after each swipe.
+`AppHybridTestRule` registers every resource through `IdlingResourceRule` by default; pass `AppHybridTestRule(listOf(resourceA, resourceB))` to override the set, or `AppHybridTestRule(emptyList())` to disable registration. `MainActivity` toggles `TabNavigation` around `commitAllowingStateLoss`, and `SwipeRobot` additionally waits for `ViewPager2.SCROLL_STATE_IDLE` and calls `onIdle()` after each swipe.
 
 ### Font scale
 
@@ -755,8 +774,8 @@ Build check before running:
 
 For a test that must kill or force-stop the app, add it to `:lifecycle-androidTest` instead:
 
-1. Add a `LoginScreen` contract to `test-shared/.../ScreenContracts.kt`.
-2. Add `UiAutomatorLoginRobot` to `test-shared/.../UiAutomatorRobots.kt` using `By.desc(...)`.
+1. Reuse the existing `LoginScreen` contract in `test-shared/.../ScreenContracts.kt`.
+2. Reuse `UiAutomatorLoginRobot` in `test-shared/.../UiAutomatorRobots.kt` (add a screen-specific method there if the scenario needs one).
 3. Add the test under `lifecycle-androidTest/src/androidTest/.../tests/auth/` and tag it `@LoginTest @LifecycleTest`.
 
 ---

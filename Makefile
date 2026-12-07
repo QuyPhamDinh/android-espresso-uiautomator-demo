@@ -3,8 +3,10 @@
 GRADLE ?= ./gradlew
 GRADLE_FLAGS ?= -PuseTestOrchestrator=true
 ANDROID_SERIAL ?=
+TEST_MODULES ?=
 SERIAL_FLAG := $(if $(ANDROID_SERIAL),--serial $(ANDROID_SERIAL),)
-RUN_TESTS := bash scripts/run-device-tests.sh $(SERIAL_FLAG)
+MODULES_FLAG := $(if $(TEST_MODULES),--modules $(TEST_MODULES),)
+RUN_TESTS := bash scripts/run-device-tests.sh $(SERIAL_FLAG) $(MODULES_FLAG)
 RUN_PREBUILT := bash scripts/run-prebuilt-tests.sh $(SERIAL_FLAG)
 ANN_PKG := com.wdiodemoapp.testshared
 

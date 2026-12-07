@@ -1,15 +1,47 @@
 #!/usr/bin/env bash
 set -eu
 
-if [[ "${1:-}" == "--serial" ]]; then
-    if [[ $# -lt 2 || -z "${2:-}" ]]; then
-        printf 'Usage: %s [--serial <adb-serial>] <command...>\n' "$0" >&2
-        exit 2
-    fi
-    export ANDROID_SERIAL=$2
-    shift 2
-elif [[ -n "${ANDROID_SERIAL:-}" ]]; then
+usage() {
+    printf 'Usage: %s [--serial <adb-serial>] [--modules <module[,module...]>] <command...>\n' "$0" >&2
+}
+
+modules_flag=
+while [[ $# -gt 0 ]]; do
+    case "${1:-}" in
+        --serial)
+            if [[ $# -lt 2 || -z "${2:-}" ]]; then
+                usage
+                exit 2
+            fi
+            export ANDROID_SERIAL=$2
+            shift 2
+            ;;
+        --modules)
+            if [[ $# -lt 2 || -z "${2:-}" ]]; then
+                usage
+                exit 2
+            fi
+            modules_flag=$2
+            shift 2
+            ;;
+        --)
+            shift
+            break
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+if [[ -n "${ANDROID_SERIAL:-}" ]]; then
     export ANDROID_SERIAL
+fi
+
+gradle_args=("$@")
+if [[ ${#gradle_args[@]} -eq 0 ]]; then
+    usage
+    exit 2
 fi
 
 mkdir -p build/device-test-results
@@ -57,23 +89,78 @@ trap restore_font_scales EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# Discover modules that actually contain instrumentation tests, so the runner is not
+# tied to this repository's current module names.
+discover_test_modules() {
+    local module token found=0
+    if [[ -f settings.gradle.kts ]]; then
+        while IFS= read -r token; do
+            [[ -n "$token" ]] || continue
+            module=${token#:}
+            module=$(printf '%s' "$module" | tr ':' '/')
+            if [[ -d "$module/src/androidTest" ]]; then
+                printf '%s\n' "$module"
+                found=1
+            fi
+        done < <(
+            grep -oE 'include[[:space:]]*\([^)]*\)' settings.gradle.kts |
+                grep -oE '"[^"]+"' |
+                tr -d '"'
+        )
+    fi
+    if [[ "$found" -eq 0 ]]; then
+        # Supports nested Gradle paths (:feature:auth -> feature/auth) without
+        # needing to parse every possible settings.gradle.kts syntax.
+        while IFS= read -r module; do
+            module=${module#./}
+            module=${module%/src/androidTest}
+            printf '%s\n' "$module"
+        done < <(find . -type d -name build -prune -o -type d -path '*/src/androidTest' -print | sort)
+    fi
+}
+
 modules=()
-for arg in "$@"; do
-    case "$arg" in
-        :app:*) modules+=(app) ;;
-        :lifecycle-androidTest:*) modules+=(lifecycle-androidTest) ;;
-    esac
-done
+add_module() {
+    local candidate=${1#:} existing
+    candidate=$(printf '%s' "$candidate" | tr ':' '/')
+    [[ -n "$candidate" ]] || return 0
+    for existing in ${modules[@]+"${modules[@]}"}; do
+        [[ "$existing" == "$candidate" ]] && return 0
+    done
+    modules+=("$candidate")
+}
+
+requested_modules=${modules_flag:-${TEST_MODULES:-}}
+if [[ -n "$requested_modules" ]]; then
+    IFS=',' read -r -a requested <<< "$requested_modules"
+    for module in "${requested[@]}"; do
+        add_module "$module"
+    done
+else
+    for arg in "${gradle_args[@]}"; do
+        # :app:connectedDebugAndroidTest -> app
+        # :feature:auth:connectedDebugAndroidTest -> feature/auth
+        if [[ "$arg" =~ ^:([A-Za-z0-9_.:-]+):[^:]+$ ]]; then
+            add_module "${BASH_REMATCH[1]}"
+        fi
+    done
+    if [[ ${#modules[@]} -eq 0 ]]; then
+        while IFS= read -r module; do
+            add_module "$module"
+        done < <(discover_test_modules)
+    fi
+fi
+
 if [[ ${#modules[@]} -eq 0 ]]; then
-    modules=(app lifecycle-androidTest)
+    printf 'No instrumentation test modules detected; skipping artifact collection\n' >&2
 fi
 
 gradle_status=0
-"$@" -Pandroid.enableAdditionalTestOutput=true \
+"${gradle_args[@]}" -Pandroid.enableAdditionalTestOutput=true \
     "-Pandroid.testInstrumentationRunnerArguments.artifactRunId=$run_id" || gradle_status=$?
 
 collection_status=0
-for module in "${modules[@]}"; do
+for module in ${modules[@]+"${modules[@]}"}; do
     for artifacts in "$module"/build/outputs/connected_android_test_additional_output/debugAndroidTest/connected/*/failures/"$run_id"; do
         [ -d "$artifacts" ] || continue
         device_dir=${artifacts%/failures/*}

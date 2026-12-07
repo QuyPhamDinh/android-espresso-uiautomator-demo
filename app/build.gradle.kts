@@ -65,6 +65,7 @@ dependencies {
 
     androidTestImplementation(project(":test-shared"))
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
+    androidTestImplementation("androidx.test.espresso:espresso-contrib:3.7.0")
     androidTestImplementation("androidx.test.espresso:espresso-web:3.7.0")
     androidTestImplementation("androidx.test.espresso:espresso-intents:3.7.0")
 

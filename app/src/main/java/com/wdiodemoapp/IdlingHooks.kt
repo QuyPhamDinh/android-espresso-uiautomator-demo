@@ -1,5 +1,6 @@
 package com.wdiodemoapp
 
+import androidx.test.espresso.IdlingResource
 import androidx.test.espresso.idling.CountingIdlingResource
 
 /**
@@ -29,6 +30,10 @@ object IdlingHooks {
     val navigationResource: CountingIdlingResource get() = navigationHook.resource
     val webViewResource: CountingIdlingResource get() = webViewHook.resource
     val carouselResource: CountingIdlingResource get() = carouselHook.resource
+
+    /** Every hook the app currently exposes, used as the default test registration set. */
+    val allResources: List<IdlingResource>
+        get() = listOf(navigationResource, webViewResource, carouselResource)
 
     fun onTabTransition(transitioning: Boolean) = navigationHook.setBusy(transitioning)
 
