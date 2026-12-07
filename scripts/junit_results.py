@@ -3,8 +3,11 @@
 
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+RETRY_RE = re.compile(r"Retried\s+(\d+)\s+time")
 
 
 def failure_summary(detail: ET.Element | None) -> str:
@@ -36,6 +39,7 @@ def parse_xml_file(path: Path, module: str) -> list[dict]:
         passed = 0
         failed = 0
         skipped = 0
+        retried = 0
         failures: list[dict] = []
         skipped_cases: list[str] = []
 
@@ -46,6 +50,11 @@ def parse_xml_file(path: Path, module: str) -> list[dict]:
                 failure_node = case.find("failure")
                 error_node = case.find("error")
                 skipped_node = case.find("skipped")
+                output_node = case.find("system-out")
+                if output_node is not None and output_node.text:
+                    match = RETRY_RE.search(output_node.text)
+                    if match:
+                        retried += int(match.group(1))
 
                 if failure_node is not None or error_node is not None:
                     failed += 1
@@ -83,6 +92,7 @@ def parse_xml_file(path: Path, module: str) -> list[dict]:
                 "passed": passed,
                 "failed": failed,
                 "skipped": skipped,
+                "retried": retried,
                 "time": duration,
                 "failures": failures,
                 "skipped_cases": skipped_cases,

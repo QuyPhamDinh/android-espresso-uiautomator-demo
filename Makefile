@@ -18,25 +18,34 @@ PREBUILT_APKS ?= false
 
 # Prefer a duration-balanced plan generated from historical JUnit XML. When no
 # plan exists (or this shard has no classes), fall back to AndroidJUnitRunner's
-# count-based numShards/shardIndex split.
+# count-based numShards/shardIndex split.  A plan is only valid for the shard
+# count it was generated with, so stale plans are ignored.
 ifeq ($(shell test "$(NUM_SHARDS)" -gt 1 && echo yes),yes)
-  SHARD_CLASSES := $(shell test -f "$(SHARD_PLAN)" && python3 scripts/shard_plan.py --plan "$(SHARD_PLAN)" --shard-index $(SHARD_INDEX) 2>/dev/null)
+  COUNT_SHARD_FLAGS := -Pandroid.testInstrumentationRunnerArguments.numShards=$(NUM_SHARDS) -Pandroid.testInstrumentationRunnerArguments.shardIndex=$(SHARD_INDEX)
+  SHARD_CLASSES := $(shell test -f "$(SHARD_PLAN)" && python3 scripts/shard_plan.py --plan "$(SHARD_PLAN)" --shard-index $(SHARD_INDEX) --num-shards $(NUM_SHARDS) 2>/dev/null)
   ifneq ($(strip $(SHARD_CLASSES)),)
     APP_SHARD_FLAGS := -Pandroid.testInstrumentationRunnerArguments.class=$(SHARD_CLASSES)
   else
-    APP_SHARD_FLAGS := -Pandroid.testInstrumentationRunnerArguments.numShards=$(NUM_SHARDS) -Pandroid.testInstrumentationRunnerArguments.shardIndex=$(SHARD_INDEX)
+    APP_SHARD_FLAGS := $(COUNT_SHARD_FLAGS)
   endif
 else
+  COUNT_SHARD_FLAGS :=
   APP_SHARD_FLAGS :=
 endif
 
 # PREBUILT_APKS=true installs the APKs from the build job directly with adb and
 # runs `am instrument`; it does not restore or require a Gradle build cache.
 ifeq ($(PREBUILT_APKS),true)
-  APP_RUN := $(RUN_PREBUILT) --module app --num-shards $(NUM_SHARDS) --shard-index $(SHARD_INDEX) --plan "$(SHARD_PLAN)" $(GRADLE_FLAGS)
+  APP_RUN_BASE := $(RUN_PREBUILT) --module app --num-shards $(NUM_SHARDS) --shard-index $(SHARD_INDEX) $(GRADLE_FLAGS)
+  APP_RUN := $(APP_RUN_BASE) --plan "$(SHARD_PLAN)"
+  # Filtered suites (annotation filters) must not combine the full-suite class
+  # plan with `-e annotation`; count-based sharding still applies.
+  FILTERED_APP_RUN := $(APP_RUN_BASE)
   LIFECYCLE_BASE := $(RUN_PREBUILT) --module lifecycle-androidTest $(GRADLE_FLAGS)
 else
-  APP_RUN := $(RUN_TESTS) $(GRADLE) :app:connectedDebugAndroidTest $(GRADLE_FLAGS) $(APP_SHARD_FLAGS)
+  APP_RUN_BASE := $(RUN_TESTS) $(GRADLE) :app:connectedDebugAndroidTest $(GRADLE_FLAGS)
+  APP_RUN := $(APP_RUN_BASE) $(APP_SHARD_FLAGS)
+  FILTERED_APP_RUN := $(APP_RUN_BASE) $(COUNT_SHARD_FLAGS)
   LIFECYCLE_BASE := $(RUN_TESTS) $(GRADLE) :lifecycle-androidTest:connectedDebugAndroidTest $(GRADLE_FLAGS)
 endif
 
@@ -58,38 +67,38 @@ app:
 	$(APP_RUN)
 
 smoke:
-	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).SmokeTest
+	$(FILTERED_APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).SmokeTest
 
 regression:
-	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).RegressionTest
+	$(FILTERED_APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).RegressionTest
 
 accessibility:
-	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).AccessibilityTest
+	$(FILTERED_APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).AccessibilityTest
 
 webview:
-	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).WebViewTest
+	$(FILTERED_APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).WebViewTest
 
 lifecycle:
 	@app_status=0; lifecycle_status=0; \
-	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).LifecycleTest || app_status=$$?; \
+	$(FILTERED_APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).LifecycleTest || app_status=$$?; \
 	$(LIFECYCLE_RUN) || lifecycle_status=$$?; \
 	if [ $$app_status -ne 0 ]; then exit $$app_status; fi; \
 	exit $$lifecycle_status
 
 forms:
-	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).FormsTest
+	$(FILTERED_APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).FormsTest
 
 login:
-	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).LoginTest
+	$(FILTERED_APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).LoginTest
 
 navigation:
-	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).NavigationTest
+	$(FILTERED_APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).NavigationTest
 
 swipe:
-	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).SwipeTest
+	$(FILTERED_APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).SwipeTest
 
 drag:
-	$(APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).DragTest
+	$(FILTERED_APP_RUN) -Pandroid.testInstrumentationRunnerArguments.annotation=$(ANN_PKG).DragTest
 
 # Generate build/shard-plan.json from previous JUnit XML results.
 # Example: make shard-plan NUM_SHARDS=4 SHARD_API_LEVEL=36

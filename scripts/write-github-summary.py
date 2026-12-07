@@ -45,6 +45,7 @@ def render_markdown(suites: list[dict], api_level: str, shard_index: str = "", n
     total_passed = sum(s["passed"] for s in suites)
     total_failed = sum(s["failed"] for s in suites)
     total_skipped = sum(s["skipped"] for s in suites)
+    total_retried = sum(s.get("retried", 0) for s in suites)
     total_tests = total_passed + total_failed + total_skipped
     total_time = sum(s["time"] for s in suites)
     status_badge = "PASS" if total_failed == 0 else "FAIL"
@@ -52,14 +53,16 @@ def render_markdown(suites: list[dict], api_level: str, shard_index: str = "", n
     lines.append(
         f"**Status:** {status_badge} | **Total:** {total_tests} | "
         f"**Passed:** {total_passed} | **Failed:** {total_failed} | "
-        f"**Skipped:** {total_skipped} | **Duration:** {total_time:.1f}s"
+        f"**Skipped:** {total_skipped} | **Retried:** {total_retried} | "
+        f"**Duration:** {total_time:.1f}s"
     )
     lines.append("")
-    lines.append("| Module | Test Class | Passed | Failed | Skipped | Time |")
-    lines.append("| :--- | :--- | ---: | ---: | ---: | ---: |")
+    lines.append("| Module | Test Class | Passed | Failed | Skipped | Retried | Time |")
+    lines.append("| :--- | :--- | ---: | ---: | ---: | ---: | ---: |")
     for s in suites:
         lines.append(
-            f"| `{s['module']}` | `{s['suite']}` | {s['passed']} | {s['failed']} | {s['skipped']} | {s['time']:.1f}s |"
+            f"| `{s['module']}` | `{s['suite']}` | {s['passed']} | {s['failed']} | "
+            f"{s['skipped']} | {s.get('retried', 0)} | {s['time']:.1f}s |"
         )
     lines.append("")
 

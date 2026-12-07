@@ -138,6 +138,7 @@ jobs:
             shard-history-${{ runner.os }}-
 
       - name: Build duration-balanced shard plan
+        if: github.event_name != 'workflow_dispatch' || inputs.suite == 'test' || inputs.suite == 'app'
         run: |
           classes_args=()
           if [[ -f app/build/outputs/test-classes.txt ]]; then
@@ -270,11 +271,13 @@ jobs:
         run: python3 scripts/merge-test-reports.py artifacts --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Update shard timing history
-        if: always()
-        run: python3 scripts/update-shard-history.py artifacts build/shard-history
+        if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.suite == 'test' || inputs.suite == 'app') }}
+        env:
+          NUM_SHARDS: ${{ github.event_name == 'workflow_dispatch' && inputs.shards || '2' }}
+        run: python3 scripts/update-shard-history.py artifacts build/shard-history --num-shards "$NUM_SHARDS"
 
       - name: Save shard timing history
-        if: always()
+        if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.suite == 'test' || inputs.suite == 'app') }}
         continue-on-error: true
         uses: actions/cache/save@v5
         with:

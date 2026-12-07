@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 import xml.etree.ElementTree as ET
@@ -24,6 +25,7 @@ STATUS_PREFIX = "INSTRUMENTATION_STATUS: "
 STATUS_CODE_PREFIX = "INSTRUMENTATION_STATUS_CODE:"
 RESULT_PREFIX = "INSTRUMENTATION_RESULT: "
 CODE_PREFIX = "INSTRUMENTATION_CODE:"
+RETRY_RE = re.compile(r"Retrying\s+(\S+)#(\S+)\s+\((\d+)/(\d+)\)")
 
 CRASH_MARKERS = (
     "INSTRUMENTATION_FAILED:",
@@ -41,6 +43,7 @@ class TestCase:
     status: str = "passed"  # passed | failure | error | skipped
     message: str = ""
     detail: str = ""
+    retries: int = 0
 
 
 @dataclass
@@ -49,6 +52,7 @@ class ParseState:
     current_key: str | None = None
     started_at: dict[tuple[str, str], float] = field(default_factory=dict)
     timings: dict[tuple[str, str], float] = field(default_factory=dict)
+    retries: dict[tuple[str, str], int] = field(default_factory=dict)
     cases: list[TestCase] = field(default_factory=list)
     result_stream: list[str] = field(default_factory=list)
     in_result_stream: bool = False
@@ -78,13 +82,13 @@ def _finish_record(state: ParseState, code: int) -> None:
     message = stack.splitlines()[0] if stack else ""
 
     if code == 0:
-        state.cases.append(TestCase(classname, name, elapsed, "passed"))
+        state.cases.append(TestCase(classname, name, elapsed, "passed", retries=state.retries.get(key, 0)))
     elif code == -2:
-        state.cases.append(TestCase(classname, name, elapsed, "failure", message, stack))
+        state.cases.append(TestCase(classname, name, elapsed, "failure", message, stack, retries=state.retries.get(key, 0)))
     elif code == -1:
-        state.cases.append(TestCase(classname, name, elapsed, "error", message, stack))
+        state.cases.append(TestCase(classname, name, elapsed, "error", message, stack, retries=state.retries.get(key, 0)))
     elif code in (-3, -4):
-        state.cases.append(TestCase(classname, name, elapsed, "skipped", message, stack))
+        state.cases.append(TestCase(classname, name, elapsed, "skipped", message, stack, retries=state.retries.get(key, 0)))
     # code 1 (start) is recorded by the caller, not finalized here.
 
 
@@ -112,6 +116,25 @@ def load_timings(path: Path) -> dict[tuple[str, str], float]:
     return timings
 
 
+def load_retries(path: Path) -> dict[tuple[str, str], int]:
+    """Count retry attempts logged by ``FlakeRule`` for each test."""
+    retries: dict[tuple[str, str], int] = {}
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return retries
+
+    for line in lines:
+        match = RETRY_RE.search(line)
+        if not match:
+            continue
+        key = (match.group(1), match.group(2))
+        # A test logs (1/N), (2/N), ... so the highest attempt is the retry
+        # count that matters for the report.
+        retries[key] = max(retries.get(key, 0), int(match.group(3)))
+    return retries
+
+
 def apply_total_time(state: ParseState, total_time: float) -> None:
     """Fill missing timings by sharing the measured wall-clock time.
 
@@ -133,8 +156,12 @@ def apply_total_time(state: ParseState, total_time: float) -> None:
         case.time = share
 
 
-def parse(raw: str, timings: dict[tuple[str, str], float] | None = None) -> ParseState:
-    state = ParseState(timings=dict(timings or {}))
+def parse(
+    raw: str,
+    timings: dict[tuple[str, str], float] | None = None,
+    retries: dict[tuple[str, str], int] | None = None,
+) -> ParseState:
+    state = ParseState(timings=dict(timings or {}), retries=dict(retries or {}))
 
     for raw_line in raw.splitlines():
         line = raw_line.rstrip("\r")
@@ -209,6 +236,7 @@ def _failed_to_finish(state: ParseState) -> list[TestCase]:
                 name,
                 status="error",
                 message="Instrumentation ended before the test reported a result",
+                retries=state.retries.get((classname, name), 0),
             )
         )
     return cases
@@ -271,6 +299,10 @@ def build_xml(state: ParseState, device: str = "") -> ET.ElementTree:
                 detail.text = case.detail or case.message
             elif case.status == "skipped":
                 ET.SubElement(node, "skipped", {"message": case.message or "skipped"})
+            if case.retries > 0:
+                ET.SubElement(node, "system-out").text = (
+                    f"Retried {case.retries} time(s) before this result"
+                )
 
     total_failures = sum(1 for case in cases if case.status == "failure")
     total_errors = sum(1 for case in cases if case.status == "error")
@@ -297,6 +329,11 @@ def main() -> int:
         help="JSON-lines file written by com.wdiodemoapp.testshared.TimingRunListener.",
     )
     parser.add_argument(
+        "--retries",
+        type=Path,
+        help="Logcat capture of com.wdiodemoapp.testshared.FlakeRule retry lines.",
+    )
+    parser.add_argument(
         "--total-time",
         type=float,
         default=0.0,
@@ -310,13 +347,22 @@ def main() -> int:
         raw = sys.stdin.read()
 
     timings = load_timings(args.timings) if args.timings else {}
-    state = parse(raw, timings)
+    retries = load_retries(args.retries) if args.retries else {}
+    state = parse(raw, timings, retries)
     apply_total_time(state, args.total_time)
     tree = build_xml(state, args.device)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     tree.write(args.output, encoding="utf-8", xml_declaration=True)
 
-    has_results = bool(state.cases) or bool(state.result_stream)
+    has_results = (
+        bool(state.cases)
+        or bool(state.result_stream)
+        # A shard can legitimately select zero tests (for example a filtered
+        # count-based shard).  A normal instrumentation completion (-1) still
+        # counts as a result, so the caller writes a valid empty JUnit XML
+        # instead of failing the shard.
+        or state.instrumentation_code == "-1"
+    )
     if not has_results:
         print(
             "error: no instrumentation results were found in the am instrument output",

@@ -38,7 +38,14 @@ class FailureArtifactsRule : TestWatcher() {
                 ?: context.filesDir
             val targetDir = File(
                 root,
-                "failures/$runId/${description.className}/${description.methodName}",
+                buildString {
+                    append("failures/$runId/${description.className}/${description.methodName}")
+                    // Keep earlier attempts instead of overwriting them when a
+                    // retry also fails.
+                    if (RetryTracker.attempt > 0) {
+                        append("/attempt-${RetryTracker.attempt + 1}")
+                    }
+                },
             )
             if (!targetDir.isDirectory && !targetDir.mkdirs()) return
 

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import statistics
 import sys
 import xml.etree.ElementTree as ET
@@ -39,6 +40,14 @@ def _matches(path: Path, module: str | None, api_level: str | None) -> bool:
         if not any(marker in part for part in parts):
             return False
     return True
+
+
+API_TAG_RE = re.compile(r"api-\d+-")
+
+
+def _has_api_tag(path: Path) -> bool:
+    """True when the path is tagged with a CI artifact API level."""
+    return any(API_TAG_RE.search(part) for part in path.parts)
 
 
 def _iter_xml(history: Path, module: str | None, api_level: str | None):
@@ -80,6 +89,16 @@ def collect_durations(history: Path, module: str | None, api_level: str | None) 
     """
     durations: dict[str, float] = {}
     files = list(_iter_xml(history, module, api_level))
+    if not files and api_level:
+        # Local ``build/device-test-results`` runs have no ``api-<level>-``
+        # segment.  Fall back to untagged results so SHARD_API_LEVEL=36 also
+        # works against a local history directory.
+        files = [path for path in _iter_xml(history, module, None) if not _has_api_tag(path)]
+        if files:
+            print(
+                f"warning: no api-{api_level} history found; using untagged local results",
+                file=sys.stderr,
+            )
     for path in files:
         try:
             totals = _class_totals(path)
@@ -182,8 +201,20 @@ def main() -> int:
         if args.shard_index is None:
             parser.error("--shard-index is required with --plan")
         try:
-            classes = shard_classes(load_plan(args.plan), args.shard_index)
-        except (OSError, ValueError, IndexError, KeyError) as error:
+            plan = load_plan(args.plan)
+        except (OSError, ValueError) as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 3
+        if args.num_shards is not None and plan.get("num_shards") != args.num_shards:
+            print(
+                f"error: plan was built for {plan.get('num_shards')} shard(s), "
+                f"not {args.num_shards}",
+                file=sys.stderr,
+            )
+            return 3
+        try:
+            classes = shard_classes(plan, args.shard_index)
+        except (ValueError, IndexError, KeyError) as error:
             print(f"error: {error}", file=sys.stderr)
             return 3
         if not classes:

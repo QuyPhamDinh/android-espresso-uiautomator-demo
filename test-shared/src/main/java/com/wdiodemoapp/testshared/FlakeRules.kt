@@ -24,6 +24,20 @@ annotation class Flaky(val retries: Int = 2, val reason: String = "")
 annotation class Quarantined(val reason: String = "")
 
 /**
+ * Tracks the retry attempt of the test that is currently executing.  Failure
+ * artifacts use it so an earlier attempt is not overwritten by a later one.
+ */
+internal object RetryTracker {
+    private val attempts = ThreadLocal.withInitial { 0 }
+
+    var attempt: Int
+        get() = attempts.get()
+        set(value) {
+            attempts.set(value)
+        }
+}
+
+/**
  * JUnit rule implementing [Flaky] retries and [Quarantined] skips.  Add it as
  * the outermost rule so every attempt re-runs the full setup/teardown chain.
  */
@@ -49,26 +63,38 @@ class FlakeRule : TestRule {
             }
 
             var lastFailure: Throwable? = null
-            for (attempt in 0..retries) {
-                try {
-                    base.evaluate()
-                    return
-                } catch (assumption: AssumptionViolatedException) {
-                    throw assumption
-                } catch (failure: Throwable) {
-                    lastFailure = failure
-                    if (attempt < retries) {
-                        val reason = flaky?.reason?.takeIf { it.isNotBlank() }
-                        Log.w(
-                            TAG,
-                            "Retrying ${description.className}#${description.methodName} " +
-                                "(${attempt + 1}/$retries)${reason?.let { ": $it" } ?: ""}",
-                            failure,
-                        )
+            try {
+                for (attempt in 0..retries) {
+                    RetryTracker.attempt = attempt
+                    try {
+                        base.evaluate()
+                        if (attempt > 0) {
+                            Log.i(
+                                TAG,
+                                "Passed ${description.className}#${description.methodName} " +
+                                    "on attempt ${attempt + 1}/${retries + 1}",
+                            )
+                        }
+                        return
+                    } catch (assumption: AssumptionViolatedException) {
+                        throw assumption
+                    } catch (failure: Throwable) {
+                        lastFailure = failure
+                        if (attempt < retries) {
+                            val reason = flaky?.reason?.takeIf { it.isNotBlank() }
+                            Log.w(
+                                TAG,
+                                "Retrying ${description.className}#${description.methodName} " +
+                                    "(${attempt + 1}/$retries)${reason?.let { ": $it" } ?: ""}",
+                                failure,
+                            )
+                        }
                     }
                 }
+                throw lastFailure ?: AssertionError("Retry failed without an exception")
+            } finally {
+                RetryTracker.attempt = 0
             }
-            throw lastFailure ?: AssertionError("Retry failed without an exception")
         }
     }
 

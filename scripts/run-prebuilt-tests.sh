@@ -230,12 +230,14 @@ install_apk "$test_apk"
 
 args=()
 has_class=false
+has_annotation=false
 has_artifact_run_id=false
 has_listener=false
 for ((index = 0; index < ${#user_args[@]}; index += 2)); do
     key=${user_args[index]}
     value=${user_args[index + 1]}
     [[ "$key" == "class" ]] && has_class=true
+    [[ "$key" == "annotation" ]] && has_annotation=true
     [[ "$key" == "artifactRunId" ]] && has_artifact_run_id=true
     [[ "$key" == "listener" ]] && has_listener=true
     args+=(-e "$key" "$value")
@@ -254,8 +256,17 @@ log="$run_dir/$module/instrumentation.log"
 xml_dir="$run_dir/$module/xml/$serial"
 mkdir -p "$xml_dir"
 
-if [[ "$has_class" == false && -n "$plan" && -f "$plan" ]]; then
-    shard_classes=$(python3 scripts/shard_plan.py --plan "$plan" --shard-index "$shard_index" 2>/dev/null || true)
+# A full-suite class plan must not be combined with an annotation filter:
+# `-e class` and `-e annotation` intersect, so a filtered suite could end up
+# with zero tests on some shards.  Filtered runs fall back to count-based
+# sharding below.  The plan is also ignored when there is only one shard, so a
+# stale multi-shard plan cannot silently omit half the suite.
+if [[ "$has_class" == false && "$has_annotation" == false &&
+    "$num_shards" -gt 1 && -n "$plan" && -f "$plan" ]]; then
+    shard_classes=$(python3 scripts/shard_plan.py \
+        --plan "$plan" \
+        --shard-index "$shard_index" \
+        --num-shards "$num_shards" 2>/dev/null || true)
     if [[ -n "$shard_classes" ]]; then
         args+=(-e class "$shard_classes")
     fi
@@ -291,8 +302,10 @@ printf 'Running %s on %s (run %s)\n' "$module" "$serial" "$run_id"
 printf '  %s\n' "$test_package/$runner"
 
 local_timings="$run_dir/$module/timings.jsonl"
-# Give the timing lines room to survive a noisy emulator log buffer.
-"$adb_bin" -s "$serial" logcat -G 16M >/dev/null 2>&1 || true
+local_retries="$run_dir/$module/retries.log"
+# Give the diagnostic lines room to survive a noisy emulator log buffer.
+"$adb_bin" -s "$serial" logcat -G 64M >/dev/null 2>&1 ||
+    "$adb_bin" -s "$serial" logcat -G 16M >/dev/null 2>&1 || true
 "$adb_bin" -s "$serial" logcat -c >/dev/null 2>&1 || true
 
 started_epoch=$(python3 -c 'import time; print(time.time())')
@@ -302,8 +315,10 @@ if [[ "$orchestrator" == true ]]; then
     # through the test-services shell executor (see the AndroidX docs).
     orchestrator_cmd='CLASSPATH=$(pm path androidx.test.services) app_process / androidx.test.services.shellexecutor.ShellMain am instrument -w -r'
     orchestrator_cmd+=" $(shell_quote "-e") $(shell_quote "targetInstrumentation") $(shell_quote "$test_package/$runner")"
-    for ((index = 0; index < ${#args[@]}; index += 2)); do
-        orchestrator_cmd+=" $(shell_quote "${args[index]}") $(shell_quote "${args[index + 1]}")"
+    # args holds `-e key value` triplets; quote each element on its own so the
+    # loop never reads past the end of the array.
+    for arg in "${args[@]}"; do
+        orchestrator_cmd+=" $(shell_quote "$arg")"
     done
     orchestrator_cmd+=" $(shell_quote "androidx.test.orchestrator/.AndroidTestOrchestrator")"
     "$adb_bin" -s "$serial" shell "$orchestrator_cmd" >"$log" 2>&1
@@ -317,16 +332,21 @@ total_time=$(python3 -c "import time; print(max(0.0, time.time() - $started_epoc
 
 cat "$log"
 
-# TimingRunListener logs one JSON line per test; the raw logcat view keeps the
-# message intact (the leading "beginning of ..." lines are ignored by the
-# parser).
-"$adb_bin" -s "$serial" logcat -d -v raw -s TimingRunListener:I \
+# TimingRunListener logs one JSON line per test and FlakeRule logs retry
+# attempts; the raw logcat view keeps the messages intact (the leading
+# "beginning of ..." lines are ignored by the parsers).
+"$adb_bin" -s "$serial" logcat -d -b main -v raw -s TimingRunListener:I \
     >"$local_timings" 2>/dev/null || true
+"$adb_bin" -s "$serial" logcat -d -b main -v raw -s FlakeRule:W \
+    >"$local_retries" 2>/dev/null || true
 
 parser_status=0
 timing_args=(--total-time "$total_time")
 if [[ -f "$local_timings" ]]; then
     timing_args+=(--timings "$local_timings")
+fi
+if [[ -f "$local_retries" ]]; then
+    timing_args+=(--retries "$local_retries")
 fi
 python3 scripts/am_instrument_to_junit.py \
     --input "$log" \
