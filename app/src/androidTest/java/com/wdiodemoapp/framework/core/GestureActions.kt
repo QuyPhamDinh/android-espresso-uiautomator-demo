@@ -14,16 +14,17 @@ import org.hamcrest.Matcher
 /**
  * Reusable touch gesture helpers combining Espresso view coordinate lookup
  * with pixel-accurate UIAutomator pointer drags.
+ *
+ * Instantiable with an injected [UiDevice] so callers can target a specific device.
  */
-object GestureActions {
+class GestureActions(private val device: UiDevice) {
 
     fun dragAndDrop(sourceContentDesc: String, targetContentDesc: String, steps: Int = 24) {
         val sourceCoords = IntArray(2)
         val targetCoords = IntArray(2)
         onView(withContentDescription(sourceContentDesc)).perform(readCenterCoordinates(sourceCoords))
         onView(withContentDescription(targetContentDesc)).perform(readCenterCoordinates(targetCoords))
-        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-            .drag(sourceCoords[0], sourceCoords[1], targetCoords[0], targetCoords[1], steps)
+        device.drag(sourceCoords[0], sourceCoords[1], targetCoords[0], targetCoords[1], steps)
         onIdle()
     }
 
@@ -37,5 +38,10 @@ object GestureActions {
             outCoords[0] = location[0] + view.width / 2
             outCoords[1] = location[1] + view.height / 2
         }
+    }
+
+    companion object {
+        fun create(): GestureActions =
+            GestureActions(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()))
     }
 }

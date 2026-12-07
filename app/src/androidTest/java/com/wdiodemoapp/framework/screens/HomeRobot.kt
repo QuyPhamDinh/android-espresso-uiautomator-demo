@@ -7,32 +7,42 @@ import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import com.wdiodemoapp.framework.core.CustomMatchers.clickableControlsHaveAccessibleNames
 import com.wdiodemoapp.framework.core.EspressoActions.assertDisplayed
+import com.wdiodemoapp.testshared.HomeScreen
+import com.wdiodemoapp.testshared.NavigationScreen
 import com.wdiodemoapp.uiidentifiers.AccessibilityIds
 import org.hamcrest.Matchers.containsString
 
 /**
- * Robot for Home screen assertions and accessibility inspections.
+ * Instantiable Espresso implementation of [HomeScreen] for Home assertions
+ * and accessibility inspections.
  */
-object HomeRobot {
+open class EspressoHomeRobot(
+    private val navigation: NavigationScreen = NavigationRobot,
+) : HomeScreen {
 
-    fun open() = apply {
-        NavigationRobot.openHome()
+    override fun open(): EspressoHomeRobot = apply {
+        navigation.openHome()
         assertVisible()
     }
 
-    fun assertVisible() = apply {
+    override fun assertVisible(): EspressoHomeRobot = apply {
         assertDisplayed(AccessibilityIds.Screens.HOME)
     }
 
-    fun assertReadableText(vararg textSnippets: String) = apply {
+    override fun assertReadableText(vararg textSnippets: String): EspressoHomeRobot = apply {
         assertVisible()
         textSnippets.forEach { snippet ->
             onView(withText(containsString(snippet))).check(matches(isDisplayed()))
         }
     }
 
-    fun assertAllClickableControlsNamed() = apply {
+    fun assertAllClickableControlsNamed(): EspressoHomeRobot = apply {
         assertVisible()
         onView(isRoot()).check(clickableControlsHaveAccessibleNames())
     }
 }
+
+/**
+ * Default singleton entry point delegating to [EspressoHomeRobot].
+ */
+object HomeRobot : EspressoHomeRobot()

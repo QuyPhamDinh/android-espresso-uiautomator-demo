@@ -3,6 +3,7 @@ package com.wdiodemoapp.framework.rules
 import android.app.Activity
 import android.content.Intent
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.IdlingResource
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.wdiodemoapp.IdlingHooks
@@ -20,13 +21,22 @@ import org.junit.runners.model.Statement
 /**
  * Generic JUnit rule managing [ActivityScenario] lifecycle for any [Activity],
  * UIAutomator [SystemActions], and automatic screenshot/hierarchy/logcat capture on test failure.
+ *
+ * @param activityClass activity to launch when no explicit intent is supplied.
+ * @param intentProvider optional intent factory for deep links and WebView URL overrides.
+ * @param idlingResources resources to register; defaults to every [IdlingHooks] resource
+ *   when none are supplied.
  */
 class AppHybridTestRule<A : Activity>(
     private val activityClass: Class<A>,
     private val intentProvider: (() -> Intent)? = null,
+    vararg idlingResources: IdlingResource,
 ) : TestRule {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val resources: List<IdlingResource> =
+        idlingResources.toList().ifEmpty { IdlingHooks.allResources }
+
     val device: UiDevice get() = UiDevice.getInstance(instrumentation)
     val system: SystemActions get() = SystemActions(device, instrumentation.targetContext)
 
@@ -51,13 +61,7 @@ class AppHybridTestRule<A : Activity>(
 
     private val chain: RuleChain = RuleChain
         .outerRule(FlakeRule())
-        .around(
-            IdlingResourceRule(
-                IdlingHooks.navigationResource,
-                IdlingHooks.carouselResource,
-                IdlingHooks.webViewResource,
-            ),
-        )
+        .around(IdlingResourceRule(*resources.toTypedArray()))
         .around(scenarioResource)
         .around(FailureArtifactsRule())
 
@@ -73,7 +77,7 @@ class AppHybridTestRule<A : Activity>(
             AppHybridTestRule(MainActivity::class.java)
 
         operator fun invoke(launchIntent: Intent): AppHybridTestRule<MainActivity> =
-            AppHybridTestRule(MainActivity::class.java) { launchIntent }
+            AppHybridTestRule(MainActivity::class.java, { launchIntent })
 
         operator fun invoke(intentProvider: () -> Intent): AppHybridTestRule<MainActivity> =
             AppHybridTestRule(MainActivity::class.java, intentProvider)

@@ -1,5 +1,6 @@
 package com.wdiodemoapp.framework.screens
 
+import android.view.View
 import android.webkit.WebView
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.assertion.ViewAssertions.matches
@@ -12,44 +13,46 @@ import androidx.test.espresso.web.webdriver.DriverAtoms.findElement
 import androidx.test.espresso.web.webdriver.DriverAtoms.getText
 import androidx.test.espresso.web.webdriver.DriverAtoms.webClick
 import androidx.test.espresso.web.webdriver.Locator
+import com.wdiodemoapp.testshared.NavigationScreen
 import com.wdiodemoapp.testshared.TestConfig
 import com.wdiodemoapp.testshared.Waiters
+import com.wdiodemoapp.testshared.WebViewScreen
+import org.hamcrest.Matcher
 import org.hamcrest.Matchers.containsString
 
 /**
- * Robot for WebView native display checks and Espresso-Web DOM interactions.
+ * Instantiable Espresso-Web implementation of [WebViewScreen].
+ *
+ * Every DOM operation is scoped to [webViewMatcher], so a screen with multiple
+ * WebViews can address a specific one. Site-specific actions live in
+ * `EspressoDocSearchRobot`, not here.
  */
-object WebViewRobot {
+open class EspressoWebViewRobot(
+    private val navigation: NavigationScreen = NavigationRobot,
+    private val webViewMatcher: Matcher<View> = isAssignableFrom(WebView::class.java),
+) : WebViewScreen {
 
-    fun open() = apply {
-        NavigationRobot.openWebView()
-        assertWebViewDisplayed()
+    override fun open(): EspressoWebViewRobot = apply {
+        navigation.openWebView()
+        assertVisible()
     }
 
-    fun assertWebViewDisplayed() = apply {
-        onView(isAssignableFrom(WebView::class.java)).check(matches(isDisplayed()))
+    override fun assertVisible(): EspressoWebViewRobot = apply {
+        onView(webViewMatcher).check(matches(isDisplayed()))
     }
 
-    fun openDocSearch() = apply {
-        waitForCssElement(".DocSearch")
-        clickCss(".DocSearch")
-        waitForCssElement(".DocSearch-Input")
-    }
+    fun assertWebViewDisplayed(): EspressoWebViewRobot = assertVisible()
 
-    fun ensureDocSearchOpen() = apply {
-        val isInputPresent = runCatching {
-            onWebView().withElement(findElement(Locator.CSS_SELECTOR, ".DocSearch-Input"))
+    fun hasElement(cssSelector: String): Boolean =
+        runCatching {
+            onWebView(webViewMatcher)
+                .withElement(findElement(Locator.CSS_SELECTOR, cssSelector))
         }.isSuccess
-        if (!isInputPresent) {
-            openDocSearch()
-        }
-    }
 
-    fun typeDocSearchQuery(query: String) = apply {
-        ensureDocSearchOpen()
-        waitForCssElement(".DocSearch-Input")
-        onWebView()
-            .withElement(findElement(Locator.CSS_SELECTOR, ".DocSearch-Input"))
+    fun typeInto(cssSelector: String, text: String): EspressoWebViewRobot = apply {
+        waitForCssElement(cssSelector)
+        onWebView(webViewMatcher)
+            .withElement(findElement(Locator.CSS_SELECTOR, cssSelector))
             .perform(
                 scriptWithArgs(
                     """
@@ -65,14 +68,14 @@ object WebViewRobot {
                     el.dispatchEvent(new Event('input', { bubbles: true }));
                     el.dispatchEvent(new Event('change', { bubbles: true }));
                     """.trimIndent(),
-                    listOf(query),
+                    listOf(text),
                 ),
             )
     }
 
-    fun clickCss(cssSelector: String, timeoutMs: Long = TestConfig.uiTimeoutMs * 2) = apply {
+    fun clickCss(cssSelector: String, timeoutMs: Long = TestConfig.uiTimeoutMs * 2): EspressoWebViewRobot = apply {
         waitForCssElement(cssSelector, timeoutMs = timeoutMs)
-        onWebView()
+        onWebView(webViewMatcher)
             .withElement(findElement(Locator.CSS_SELECTOR, cssSelector))
             .perform(webClick())
     }
@@ -81,27 +84,36 @@ object WebViewRobot {
         cssSelector: String,
         expected: String,
         timeoutMs: Long = TestConfig.uiTimeoutMs * 2,
-    ) = apply {
+    ): EspressoWebViewRobot = apply {
         Waiters.waitUntilNoThrow(
             timeoutMs = timeoutMs,
             failureMessage = {
                 "Timed out after ${timeoutMs}ms waiting for '$cssSelector' to contain '$expected'"
             },
         ) {
-            onWebView()
+            onWebView(webViewMatcher)
                 .withElement(findElement(Locator.CSS_SELECTOR, cssSelector))
                 .check(webMatches(getText(), containsString(expected)))
         }
     }
 
-    fun waitForCssElement(cssSelector: String, timeoutMs: Long = TestConfig.uiTimeoutMs) = apply {
+    fun waitForCssElement(
+        cssSelector: String,
+        timeoutMs: Long = TestConfig.uiTimeoutMs,
+    ): EspressoWebViewRobot = apply {
         Waiters.waitUntilNoThrow(
             timeoutMs = timeoutMs,
             failureMessage = {
                 "Timed out after ${timeoutMs}ms waiting for CSS element '$cssSelector'"
             },
         ) {
-            onWebView().withElement(findElement(Locator.CSS_SELECTOR, cssSelector))
+            onWebView(webViewMatcher)
+                .withElement(findElement(Locator.CSS_SELECTOR, cssSelector))
         }
     }
 }
+
+/**
+ * Default singleton entry point delegating to [EspressoWebViewRobot].
+ */
+object WebViewRobot : EspressoWebViewRobot()

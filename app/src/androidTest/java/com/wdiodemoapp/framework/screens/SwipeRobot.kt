@@ -15,35 +15,40 @@ import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.viewpager2.widget.ViewPager2
 import com.wdiodemoapp.framework.core.EspressoActions.assertDisplayed
 import com.wdiodemoapp.framework.core.EspressoActions.onDesc
+import com.wdiodemoapp.testshared.NavigationScreen
+import com.wdiodemoapp.testshared.SwipeScreen
 import com.wdiodemoapp.testshared.TestConfig
 import com.wdiodemoapp.uiidentifiers.AccessibilityIds
 import org.hamcrest.Matcher
 
 /**
- * Robot for Swipe horizontal carousel and vertical bottom reveal.
+ * Instantiable Espresso implementation of [SwipeScreen] for the horizontal carousel
+ * and vertical bottom reveal.
  */
-object SwipeRobot {
+open class EspressoSwipeRobot(
+    private val navigation: NavigationScreen = NavigationRobot,
+) : SwipeScreen {
 
-    fun open() = apply {
-        NavigationRobot.openSwipe()
+    override fun open(): EspressoSwipeRobot = apply {
+        navigation.openSwipe()
         assertVisible()
     }
 
-    fun assertVisible() = apply {
+    override fun assertVisible(): EspressoSwipeRobot = apply {
         assertDisplayed(AccessibilityIds.Screens.SWIPE)
     }
 
-    fun assertCardDisplayed(index: Int) = apply {
+    override fun assertCardDisplayed(index: Int): EspressoSwipeRobot = apply {
         val cardDesc = AccessibilityIds.Swipe.CARDS[index]
         onDesc(cardDesc).check(matches(isDisplayed()))
     }
 
-    fun swipeLeft(): SwipeRobot = apply {
+    override fun swipeLeft(): EspressoSwipeRobot = apply {
         onDesc(AccessibilityIds.Swipe.CAROUSEL).perform(ViewActions.swipeLeft(), waitForCarouselIdle())
         onIdle()
     }
 
-    fun swipeRight(): SwipeRobot = apply {
+    override fun swipeRight(): EspressoSwipeRobot = apply {
         onDesc(AccessibilityIds.Swipe.CAROUSEL).perform(ViewActions.swipeRight(), waitForCarouselIdle())
         onIdle()
     }
@@ -64,9 +69,14 @@ object SwipeRobot {
         }
     }
 
-    fun scrollToSurpriseLogo() = apply {
+    override fun scrollToSurpriseLogo(): EspressoSwipeRobot = apply {
         onView(withContentDescription(AccessibilityIds.Swipe.LOGO))
             .perform(scrollTo())
             .check(matches(isDisplayed()))
     }
 }
+
+/**
+ * Default singleton entry point delegating to [EspressoSwipeRobot].
+ */
+object SwipeRobot : EspressoSwipeRobot()

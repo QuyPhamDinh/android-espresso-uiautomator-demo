@@ -2,42 +2,52 @@ package com.wdiodemoapp.framework.screens
 
 import com.wdiodemoapp.framework.core.EspressoActions.assertDisplayed
 import com.wdiodemoapp.framework.core.EspressoActions.tapDesc
-import com.wdiodemoapp.framework.core.GestureActions.dragAndDrop
+import com.wdiodemoapp.framework.core.GestureActions
+import com.wdiodemoapp.testshared.DragScreen
+import com.wdiodemoapp.testshared.NavigationScreen
 import com.wdiodemoapp.uiidentifiers.AccessibilityIds
 
 /**
- * Robot for the 3x3 Drag-and-Drop puzzle screen.
+ * Instantiable Espresso implementation of [DragScreen] for the 3x3 Drag-and-Drop puzzle.
  */
-object DragRobot {
+open class EspressoDragRobot(
+    private val navigation: NavigationScreen = NavigationRobot,
+    private val gestures: GestureActions = GestureActions.create(),
+) : DragScreen {
 
-    fun open() = apply {
-        NavigationRobot.openDrag()
+    override fun open(): EspressoDragRobot = apply {
+        navigation.openDrag()
         assertVisible()
     }
 
-    fun assertVisible() = apply {
+    override fun assertVisible(): EspressoDragRobot = apply {
         assertDisplayed(AccessibilityIds.Screens.DRAG)
     }
 
-    fun solvePuzzle() = apply {
+    override fun solvePuzzle(): EspressoDragRobot = apply {
         AccessibilityIds.Drag.PUZZLE_PAIRS.forEach { (sourceDesc, targetDesc) ->
-            dragAndDrop(sourceDesc, targetDesc)
+            gestures.dragAndDrop(sourceDesc, targetDesc)
         }
     }
 
-    fun assertRetryVisible() = apply {
+    override fun assertRetryVisible(): EspressoDragRobot = apply {
         assertDisplayed(AccessibilityIds.Drag.RETRY)
     }
 
-    fun tapRetry() = apply {
+    override fun tapRetry(): EspressoDragRobot = apply {
         tapDesc(AccessibilityIds.Drag.RETRY)
     }
 
-    fun assertRenewVisible() = apply {
+    override fun assertRenewVisible(): EspressoDragRobot = apply {
         assertDisplayed(AccessibilityIds.Drag.RENEW)
     }
 
-    fun tapRenew() = apply {
+    override fun tapRenew(): EspressoDragRobot = apply {
         tapDesc(AccessibilityIds.Drag.RENEW)
     }
 }
+
+/**
+ * Default singleton entry point delegating to [EspressoDragRobot].
+ */
+object DragRobot : EspressoDragRobot()
