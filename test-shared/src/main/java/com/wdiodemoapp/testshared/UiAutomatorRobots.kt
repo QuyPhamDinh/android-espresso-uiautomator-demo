@@ -11,6 +11,7 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import com.wdiodemoapp.uiidentifiers.AccessibilityIds
 import com.wdiodemoapp.uiresources.R as UiR
+import java.util.regex.Pattern
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -88,7 +89,7 @@ open class UiAutomatorLoginRobot(
     private val device: UiDevice,
     private val navigation: NavigationScreen = UiAutomatorNavigationRobot(device),
     private val packageName: String = TestConfig.packageName,
-    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext,
+    private val context: Context = InstrumentationRegistry.getInstrumentation().context,
 ) : LoginScreen {
 
     override fun open(): UiAutomatorLoginRobot = apply {
@@ -124,7 +125,7 @@ open class UiAutomatorLoginRobot(
     }
 
     override fun dismissKeyboardViaHeader(): UiAutomatorLoginRobot = apply {
-        waitForText(device, packageName, context.getString(UiR.string.login_header)).click()
+        waitForText(device, packageName, resolveString(context, UiR.string.login_header)).click()
         device.waitForIdle()
     }
 
@@ -190,11 +191,7 @@ open class UiAutomatorFormsRobot(
         if (previousDraft != null) {
             assertNotEquals("Expected temporary draft '$previousDraft' to be cleared", previousDraft, inputText)
         }
-        val localizedHint = try {
-            context.getString(UiR.string.forms_input_hint)
-        } catch (_: Resources.NotFoundException) {
-            InstrumentationRegistry.getInstrumentation().targetContext.getString(UiR.string.forms_input_hint)
-        }
+        val localizedHint = resolveString(context, UiR.string.forms_input_hint)
         // UIAutomator exposes an empty EditText's localized hint string as its text property.
         assertTrue(
             "Expected cleared/hint text ('$localizedHint') in Forms input, found '$inputText'",
@@ -391,18 +388,19 @@ open class UiAutomatorAlertRobot(
         assertTrue(
             "Expected dialog message to contain '$expected'",
             device.wait(
-                Until.findObject(By.res("android", "message").textContains(expected)),
+                Until.findObject(By.res("android", "message").textContains(expected).pkg(packageName)),
                 TestConfig.dialogTimeoutMs,
             ) != null,
         )
     }
 
     override fun tapButton(buttonText: String): UiAutomatorAlertRobot = apply {
+        // AlertDialog buttons use isAllCaps = true, so UIAutomator exposes
+        // "CANCEL"/"ASK ME LATER" even though the string resource is mixed case.
+        val selector = By.text(Pattern.compile(Pattern.quote(buttonText), Pattern.CASE_INSENSITIVE))
+            .pkg(packageName)
         checkNotNull(
-            device.wait(
-                Until.findObject(By.text(buttonText).pkg(packageName)),
-                TestConfig.dialogTimeoutMs,
-            ),
+            device.wait(Until.findObject(selector), TestConfig.dialogTimeoutMs),
         ) { "Dialog button '$buttonText' did not appear" }.click()
     }
 
@@ -420,6 +418,19 @@ open class UiAutomatorAlertRobot(
 private fun waitFor(device: UiDevice, packageName: String, contentDesc: String): UiObject2 =
     checkNotNull(device.wait(Until.findObject(descSelector(packageName, contentDesc)), TestConfig.uiTimeoutMs)) {
         "Element with content-desc='$contentDesc' did not appear in $packageName"
+    }
+
+/**
+ * Resolves a string from the instrumentation/test APK first, then falls back to
+ * the target app. `:lifecycle-androidTest` packages `:ui-resources` into the
+ * test APK (`instrumentation.context`), while `:app` tests normally resolve
+ * through `instrumentation.targetContext`.
+ */
+private fun resolveString(context: Context, resId: Int): String =
+    try {
+        context.getString(resId)
+    } catch (_: Resources.NotFoundException) {
+        InstrumentationRegistry.getInstrumentation().targetContext.getString(resId)
     }
 
 private fun waitForText(device: UiDevice, packageName: String, text: String): UiObject2 =

@@ -216,7 +216,7 @@ The framework is layered so that a locator, string, or screen action is defined 
 
 | Component | Responsibility |
 | :--- | :--- |
-| `AppHybridTestRule` | Launches an `ActivityScenario` (default `MainActivity`), exposes `device`, `system`, `scenario`, and `recreateCurrentActivity()`; accepts `vararg idlingResources: IdlingResource` (defaults to every `IdlingHooks` resource) and chains `FlakeRule` + `FailureArtifactsRule` |
+| `AppHybridTestRule` | Launches an `ActivityScenario` (default `MainActivity`), exposes `device`, `system`, `scenario`, and `recreateCurrentActivity()`; accepts `idlingResources: List<IdlingResource>` (defaults to every `IdlingHooks` resource; pass `emptyList()` to disable) and chains `FlakeRule` + `FailureArtifactsRule` |
 | `IdlingResourceRule` | Registers/unregisters `CountingIdlingResource`s; `AppHybridTestRule` uses it to auto-wire the app's idling resources |
 | `IdlingHooks` (app) | `TabNavigation`, `WebViewPageLoad`, and `CarouselScroll` idling resources, exposed individually and as `allResources`, so tests never `Thread.sleep`; `MainActivity` toggles the navigation one around fragment commits |
 | `EspressoActions` | `onDesc`, `tapDesc`, `scrollIfNeededAndTap`, `ensureVisible`, `replaceTextAndCloseKeyboard`, `assertDisplayed`; every action has a `Matcher<View>` overload and auto-scrolls within `ScrollView`, `NestedScrollView`, or `RecyclerView` |
@@ -504,7 +504,7 @@ The fixture is deliberately ES5-only so Chromium 83 on API 30 and modern WebView
 - `WebViewPageLoad` — incremented while the WebView reports loading
 - `CarouselScroll` — incremented while `ViewPager2` is settling
 
-`AppHybridTestRule` registers every resource through `IdlingResourceRule` by default; pass `AppHybridTestRule(MainActivity::class.java, null, resourceA, resourceB)` to override the set. `MainActivity` toggles `TabNavigation` around `commitAllowingStateLoss`, and `SwipeRobot` additionally waits for `ViewPager2.SCROLL_STATE_IDLE` and calls `onIdle()` after each swipe.
+`AppHybridTestRule` registers every resource through `IdlingResourceRule` by default; pass `AppHybridTestRule(listOf(resourceA, resourceB))` to override the set, or `AppHybridTestRule(emptyList())` to disable registration. `MainActivity` toggles `TabNavigation` around `commitAllowingStateLoss`, and `SwipeRobot` additionally waits for `ViewPager2.SCROLL_STATE_IDLE` and calls `onIdle()` after each swipe.
 
 ### Font scale
 

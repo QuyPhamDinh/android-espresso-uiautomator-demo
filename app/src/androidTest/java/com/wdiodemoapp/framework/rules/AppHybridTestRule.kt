@@ -24,18 +24,16 @@ import org.junit.runners.model.Statement
  *
  * @param activityClass activity to launch when no explicit intent is supplied.
  * @param intentProvider optional intent factory for deep links and WebView URL overrides.
- * @param idlingResources resources to register; defaults to every [IdlingHooks] resource
- *   when none are supplied.
+ * @param idlingResources resources to register; defaults to every [IdlingHooks]
+ *   resource. Pass [emptyList] when a test needs no idling resources.
  */
 class AppHybridTestRule<A : Activity>(
     private val activityClass: Class<A>,
     private val intentProvider: (() -> Intent)? = null,
-    vararg idlingResources: IdlingResource,
+    private val resources: List<IdlingResource> = IdlingHooks.allResources,
 ) : TestRule {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val resources: List<IdlingResource> =
-        idlingResources.toList().ifEmpty { IdlingHooks.allResources }
 
     val device: UiDevice get() = UiDevice.getInstance(instrumentation)
     val system: SystemActions get() = SystemActions(device, instrumentation.targetContext)
@@ -82,8 +80,13 @@ class AppHybridTestRule<A : Activity>(
         operator fun invoke(intentProvider: () -> Intent): AppHybridTestRule<MainActivity> =
             AppHybridTestRule(MainActivity::class.java, intentProvider)
 
+        operator fun invoke(idlingResources: List<IdlingResource>): AppHybridTestRule<MainActivity> =
+            AppHybridTestRule(MainActivity::class.java, null, idlingResources)
+
         inline fun <reified A : Activity> forActivity(
             noinline intentProvider: (() -> Intent)? = null,
-        ): AppHybridTestRule<A> = AppHybridTestRule(A::class.java, intentProvider)
+            idlingResources: List<IdlingResource> = IdlingHooks.allResources,
+        ): AppHybridTestRule<A> =
+            AppHybridTestRule(A::class.java, intentProvider, idlingResources)
     }
 }

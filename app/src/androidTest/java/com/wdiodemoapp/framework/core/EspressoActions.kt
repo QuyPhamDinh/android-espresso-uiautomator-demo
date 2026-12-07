@@ -16,12 +16,14 @@ import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.action.ViewActions.scrollTo
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.contrib.RecyclerViewActions
+import androidx.test.espresso.matcher.ViewMatchers.hasDescendant
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.espresso.matcher.ViewMatchers.isDescendantOfA
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayingAtLeast
 import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import org.hamcrest.Matcher
+import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.anyOf
 
 /**
@@ -82,8 +84,13 @@ object EspressoActions {
         }
 
         if (runCatching {
-                onView(isAssignableFrom(RecyclerView::class.java))
-                    .perform(RecyclerViewActions.scrollTo<RecyclerView.ViewHolder>(matcher))
+                val rowMatcher = anyOf(matcher, hasDescendant(matcher))
+                onView(
+                    allOf(
+                        isAssignableFrom(RecyclerView::class.java),
+                        isDisplayed(),
+                    ),
+                ).perform(RecyclerViewActions.scrollTo<RecyclerView.ViewHolder>(rowMatcher))
             }.isSuccess && isDisplayingAtLeast90(view)) {
             return
         }

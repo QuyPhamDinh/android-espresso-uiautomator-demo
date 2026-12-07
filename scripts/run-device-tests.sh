@@ -92,28 +92,37 @@ trap 'exit 143' TERM
 # Discover modules that actually contain instrumentation tests, so the runner is not
 # tied to this repository's current module names.
 discover_test_modules() {
-    local module found=0
+    local module token found=0
     if [[ -f settings.gradle.kts ]]; then
-        while IFS= read -r module; do
+        while IFS= read -r token; do
+            [[ -n "$token" ]] || continue
+            module=${token#:}
+            module=$(printf '%s' "$module" | tr ':' '/')
             if [[ -d "$module/src/androidTest" ]]; then
                 printf '%s\n' "$module"
                 found=1
             fi
-        done < <(sed -n 's/.*include(":\([^"]*\)").*/\1/p' settings.gradle.kts)
+        done < <(
+            grep -oE 'include[[:space:]]*\([^)]*\)' settings.gradle.kts |
+                grep -oE '"[^"]+"' |
+                tr -d '"'
+        )
     fi
     if [[ "$found" -eq 0 ]]; then
-        for module in */; do
-            module=${module%/}
-            if [[ -d "$module/src/androidTest" ]]; then
-                printf '%s\n' "$module"
-            fi
-        done
+        # Supports nested Gradle paths (:feature:auth -> feature/auth) without
+        # needing to parse every possible settings.gradle.kts syntax.
+        while IFS= read -r module; do
+            module=${module#./}
+            module=${module%/src/androidTest}
+            printf '%s\n' "$module"
+        done < <(find . -type d -name build -prune -o -type d -path '*/src/androidTest' -print | sort)
     fi
 }
 
 modules=()
 add_module() {
     local candidate=${1#:} existing
+    candidate=$(printf '%s' "$candidate" | tr ':' '/')
     [[ -n "$candidate" ]] || return 0
     for existing in ${modules[@]+"${modules[@]}"}; do
         [[ "$existing" == "$candidate" ]] && return 0
@@ -129,7 +138,9 @@ if [[ -n "$requested_modules" ]]; then
     done
 else
     for arg in "${gradle_args[@]}"; do
-        if [[ "$arg" =~ ^:([^:]+): ]]; then
+        # :app:connectedDebugAndroidTest -> app
+        # :feature:auth:connectedDebugAndroidTest -> feature/auth
+        if [[ "$arg" =~ ^:([A-Za-z0-9_.:-]+):[^:]+$ ]]; then
             add_module "${BASH_REMATCH[1]}"
         fi
     done
